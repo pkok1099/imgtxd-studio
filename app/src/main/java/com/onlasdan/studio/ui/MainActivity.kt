@@ -122,7 +122,7 @@ class MainActivity : ComponentActivity() {
     private fun handleIntent(intent: Intent?) {
         val uri: Uri? = intent?.data
         if (uri != null) {
-            viewModel.openArchiveFromUri(this, uri)
+            viewModel.openFileFromUri(this, uri)
         }
     }
 }
@@ -444,7 +444,7 @@ fun MainScreen(viewModel: ImgToolViewModel) {
                             )
                             Spacer(Modifier.height(8.dp))
                             Text(
-                                text = "Buka arsip game .img atau file tekstur .txd secara mandiri. Dengan Shizuku, Anda dapat memodifikasi file game di Android/data secara langsung tanpa root!",
+                                text = "Buka dan kelola arsip .img serta tekstur .txd untuk seri game RenderWare (SA, VC, III) dan Bully. Akses langsung folder Android/data menggunakan Shizuku tanpa root!",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
