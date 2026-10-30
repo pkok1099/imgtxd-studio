@@ -1872,7 +1872,7 @@ private fun HomeScreen(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "Archive manager & texture editor for RenderWare games (SA, VC, III) & Bully. High-speed Rust core with direct Shizuku support.",
+                        text = "Archive manager & texture editor for (SA, VC, III) & Bully. High-speed Rust core with direct Shizuku support.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center

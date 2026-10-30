@@ -1,7 +1,7 @@
 <resources>
     <string name="about_app_item_desc">v3.4.1 • High-speed Rust core &amp; open-source licenses</string>
     <string name="about_app_item_title">About ImgTxd Studio</string>
-    <string name="about_desc_1">ImgTxd Studio is a modern Android tool for editing .img archives and .txd textures, supporting the RenderWare architecture of 3D-era RenderWare games (San Andreas, Vice City, III) and Bully.</string>
+    <string name="about_desc_1">ImgTxd Studio is a modern Android tool for editing .img archives and .txd textures, supporting the RenderWare architecture of 3D-era games (San Andreas, Vice City, III) and Bully.</string>
     <string name="about_desc_2">Includes Shizuku integration for direct access to the restricted Android/data folder without root.</string>
     <string name="about_design_arch">ProcessRepository Runtime Queue • Multi-Window Strategy</string>
     <string name="about_design_theme">Noir &amp; Blush Dark Theme • Jetpack Compose • Material 3</string>
@@ -18,7 +18,7 @@
     <string name="all_files_access_req_title">All Files Access Required</string>
     <string name="allocation_mb">Allocation: %1 MB</string>
     <string name="always_dark_mode">Always Dark Mode</string>
-    <string name="app_hero_desc">Archive manager &amp; texture editor for RenderWare games (SA, VC, III) &amp; Bully. High-speed Rust core with direct Shizuku support.</string>
+    <string name="app_hero_desc">Archive manager &amp; texture editor for (SA, VC, III) &amp; Bully. High-speed Rust core with direct Shizuku support.</string>
     <string name="app_info_section">APPLICATION INFO</string>
     <string name="app_integrity_violation_desc">The app detected package renaming (repackaging) or unauthorized code changes. For system integrity and your game files\' safety, ImgTxd Studio is not allowed to run in a modified state.\n\nThe app will close automatically.</string>
     <string name="app_integrity_violation_title">App Integrity Violation</string>
