@@ -70,6 +70,10 @@ class TxdEditorActivity : ComponentActivity() {
 
     private val shizukuPermissionListener = Shizuku.OnRequestPermissionResultListener { _, _ -> }
 
+    override fun attachBaseContext(newBase: android.content.Context) {
+        super.attachBaseContext(com.onlasdan.studio.util.LocaleHelper.wrapContext(newBase))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),

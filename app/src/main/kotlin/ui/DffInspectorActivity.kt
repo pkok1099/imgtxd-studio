@@ -67,6 +67,10 @@ import java.io.File
  * first and can be applied back from the top bar.
  */
 class DffInspectorActivity : ComponentActivity() {
+    override fun attachBaseContext(newBase: android.content.Context) {
+        super.attachBaseContext(com.onlasdan.studio.util.LocaleHelper.wrapContext(newBase))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         // Android 16 (targetSdk 36) memaksa edge-to-edge tanpa opt-out;
         // panggil eksplisit agar tampilan system bar konsisten di API 31+.

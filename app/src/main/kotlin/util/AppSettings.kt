@@ -1,6 +1,8 @@
 package com.onlasdan.studio.util
 
 import android.content.Context
+import androidx.annotation.StringRes
+import com.onlasdan.studio.R
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -16,24 +18,27 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
-enum class WindowMode(val title: String, val description: String) {
+enum class WindowMode(
+    @StringRes val titleRes: Int,
+    @StringRes val descriptionRes: Int
+) {
     PER_FEATURE(
-        title = "Per fitur (default)",
-        description = "At most 1 IMG window and 1 TXD window. New files reuse the existing window. IMG and TXD sit side by side as two cards in Recent Apps."
+        titleRes = R.string.window_mode_per_feature,
+        descriptionRes = R.string.window_mode_per_feature_desc
     ),
     PER_FILE(
-        title = "Per file",
-        description = "Each file opens in its own window (multiple document cards in Recent Apps, like browser tabs)."
+        titleRes = R.string.window_mode_per_file,
+        descriptionRes = R.string.window_mode_per_file_desc
     ),
     SINGLE_WINDOW(
-        title = "Single window",
-        description = "All files and textures open inside the same app window (classic behavior)."
+        titleRes = R.string.window_mode_single,
+        descriptionRes = R.string.window_mode_single_desc
     )
 }
 
-enum class TxdViewMode(val title: String) {
-    SMALL("Gambar kecil"),
-    LARGE("Gambar besar")
+enum class TxdViewMode(@StringRes val titleRes: Int) {
+    SMALL(R.string.txd_view_mode_small),
+    LARGE(R.string.txd_view_mode_large)
 }
 
 /**
@@ -79,6 +84,7 @@ object AppSettings {
     private val KEY_RECENT_FILES = stringPreferencesKey("recent_files_json")
     private val KEY_LAST_FILE_DIR = stringPreferencesKey("picker_last_file_dir")
     private val KEY_LAST_FOLDER_DIR = stringPreferencesKey("picker_last_folder_dir")
+    private val KEY_APP_LANGUAGE = stringPreferencesKey("app_language")
 
     @Volatile
     var cachedWindowMode: WindowMode = WindowMode.PER_FEATURE
@@ -96,10 +102,10 @@ object AppSettings {
     var cachedThemeMode: ThemeMode = ThemeMode.DARK
         private set
 
-    // Dynamic color (Material You) is ON by default: the app follows the
-    // wallpaper colours. Off keeps the fixed Lembaran Naik vermilion field.
+    // Dynamic color (Material You) is OFF by default so the fixed Lembaran Naik
+    // vermilion field is shown first; users can opt in via Settings.
     @Volatile
-    var cachedDynamicColor: Boolean = true
+    var cachedDynamicColor: Boolean = false
         private set
 
     @Volatile
@@ -108,6 +114,10 @@ object AppSettings {
 
     @Volatile
     var cachedLastFolderDir: String? = null
+        private set
+
+    @Volatile
+    var cachedAppLanguage: AppLanguage = AppLanguage.SYSTEM
         private set
 
     private var isInitialized = false
@@ -148,6 +158,11 @@ object AppSettings {
         CoroutineScope(Dispatchers.IO).launch {
             getLastDirFlow(context, folderPicker = true).collect { dir ->
                 cachedLastFolderDir = dir
+            }
+        }
+        CoroutineScope(Dispatchers.IO).launch {
+            getAppLanguageFlow(context).collect { lang ->
+                cachedAppLanguage = lang
             }
         }
     }
@@ -262,7 +277,7 @@ object AppSettings {
 
     fun getDynamicColorFlow(context: Context): Flow<Boolean> {
         return context.appDataStore.data.map { preferences ->
-            preferences[KEY_DYNAMIC_COLOR] ?: true
+            preferences[KEY_DYNAMIC_COLOR] ?: false
         }
     }
 
@@ -270,6 +285,20 @@ object AppSettings {
         cachedDynamicColor = enabled
         context.appDataStore.edit { preferences ->
             preferences[KEY_DYNAMIC_COLOR] = enabled
+        }
+    }
+
+    fun getAppLanguageFlow(context: Context): Flow<AppLanguage> {
+        return context.appDataStore.data.map { preferences ->
+            AppLanguage.fromName(preferences[KEY_APP_LANGUAGE])
+        }
+    }
+
+    suspend fun setAppLanguage(context: Context, language: AppLanguage) {
+        cachedAppLanguage = language
+        LocaleHelper.saveLanguageSync(context, language)
+        context.appDataStore.edit { preferences ->
+            preferences[KEY_APP_LANGUAGE] = language.name
         }
     }
 

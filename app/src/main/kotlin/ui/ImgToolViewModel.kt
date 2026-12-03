@@ -2,10 +2,12 @@ package com.onlasdan.studio.ui
 
 import com.onlasdan.studio.Constants
 
+import android.app.Application
 import android.content.Context
+import com.onlasdan.studio.R
 import android.graphics.Bitmap
 import android.net.Uri
-import androidx.lifecycle.ViewModel
+import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.onlasdan.studio.core.ImgArchive
 import com.onlasdan.studio.core.ImgEntry
@@ -30,7 +32,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
-import com.onlasdan.studio.R
 import com.onlasdan.studio.core.ArchiveRepository
 import com.onlasdan.studio.core.NativeCore
 import com.onlasdan.studio.util.AppSettings
@@ -76,7 +77,7 @@ data class ImgToolUiState(
         get() = displayedEntries.size < filteredEntries.size
 }
 
-class ImgToolViewModel : ViewModel() {
+class ImgToolViewModel(application: Application) : AndroidViewModel(application) {
 
     companion object {
         const val PAGE_SIZE = Constants.Paging.ARCHIVE_PAGE_SIZE
@@ -546,7 +547,7 @@ class ImgToolViewModel : ViewModel() {
             val res = ProcessRepositoryLocator.get().executeProcess(
                 type = ProcessType.EXPORT_ALL,
                 targetFile = archive.imgFile.absolutePath,
-                title = "Extracting all files"
+                title = getApplication<Application>().getString(R.string.img_extracting_all_title)
             ) { onProgress ->
                 try {
                     withContext(Dispatchers.IO) {
@@ -737,12 +738,12 @@ class ImgToolViewModel : ViewModel() {
             val res = ProcessRepositoryLocator.get().executeProcess(
                 type = ProcessType.REBUILD,
                 targetFile = archive.archiveName,
-                title = "Rebuild & tidy up archive"
+                title = getApplication<Application>().getString(R.string.img_rebuilding_title)
             ) { onProgress ->
                 try {
                     withContext(Dispatchers.IO) {
                         archive.rebuild { current, total ->
-                            onProgress(current, total, "Rebuilding sectors ($current / $total)")
+                            onProgress(current, total, getApplication<Application>().getString(R.string.img_rebuilding_sectors_progress, current, total))
                         }
 
                         if (isShizukuBacked && originalPath != null) {

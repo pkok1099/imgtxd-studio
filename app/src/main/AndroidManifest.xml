@@ -67,7 +67,7 @@
             android:documentLaunchMode="intoExisting"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
             android:windowSoftInputMode="adjustResize"
-            android:label="Cache Texdb - ImgTxd Studio" />
+            android:label="@string/activity_label_texdb" />
 
         <!-- Data Lines Helper (tempel baris handling/ide/carcols) -->
         <activity
@@ -75,7 +75,7 @@
             android:exported="false"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
             android:windowSoftInputMode="adjustResize"
-            android:label="Tempel Baris Data - ImgTxd Studio" />
+            android:label="@string/activity_label_datalines" />
 
         <!-- DFF Inspector (report + rename texture di dalam DFF) -->
         <activity
@@ -83,7 +83,7 @@
             android:exported="false"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
             android:windowSoftInputMode="adjustResize"
-            android:label="Inspeksi DFF - ImgTxd Studio" />
+            android:label="@string/activity_label_dff" />
 
         <!-- TXD Texture Editor Activity -->
         <activity
@@ -94,7 +94,7 @@
             android:documentLaunchMode="intoExisting"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
             android:windowSoftInputMode="adjustResize"
-            android:label="Txd Editor - ImgTxd Studio">
+            android:label="@string/activity_label_txd">
 
             <!-- Intent filter for opening .txd files directly from file managers -->
             <intent-filter>

@@ -21,6 +21,8 @@ import com.onlasdan.studio.ui.settings.RuntimeSettingsSheet
 import com.onlasdan.studio.ui.sheets.AboutBottomSheet
 import com.onlasdan.studio.ui.theme.SemanticColors
 import com.onlasdan.studio.ui.theme.Spacing
+import android.app.Activity
+import com.onlasdan.studio.util.AppLanguage
 import com.onlasdan.studio.util.AppSettings
 import com.onlasdan.studio.util.ThemeMode
 import com.onlasdan.studio.util.WindowMode
@@ -42,6 +44,7 @@ fun SettingsScreen(
     val currentWindowMode by AppSettings.getWindowModeFlow(context).collectAsState(initial = AppSettings.cachedWindowMode)
     val currentThemeMode by AppSettings.getThemeModeFlow(context).collectAsState(initial = AppSettings.cachedThemeMode)
     val currentDynamicColor by AppSettings.getDynamicColorFlow(context).collectAsState(initial = AppSettings.cachedDynamicColor)
+    val currentLanguage by AppSettings.getAppLanguageFlow(context).collectAsState(initial = AppSettings.cachedAppLanguage)
 
     var showRuntimeSettingsSheet by remember { mutableStateOf(false) }
     var showAboutSheet by remember { mutableStateOf(false) }
@@ -99,9 +102,6 @@ fun SettingsScreen(
                             title = stringResource(
                                 if (mode == ThemeMode.LIGHT) R.string.theme_light else R.string.theme_dark
                             ),
-                            subtitle = stringResource(
-                                if (mode == ThemeMode.LIGHT) R.string.theme_light_desc else R.string.theme_dark_desc
-                            ),
                             onClick = {
                                 coroutineScope.launch {
                                     AppSettings.setThemeMode(context, mode)
@@ -126,7 +126,6 @@ fun SettingsScreen(
                     }
                     LembaranLineRow(
                         title = stringResource(R.string.theme_dynamic_color),
-                        subtitle = stringResource(R.string.theme_dynamic_color_desc),
                         onClick = {
                             coroutineScope.launch {
                                 AppSettings.setDynamicColor(context, !currentDynamicColor)
@@ -147,13 +146,49 @@ fun SettingsScreen(
                 }
             }
 
+            item(key = "settings_language_layer") {
+                SettingsLayer(label = stringResource(R.string.language_section)) {
+                    AppLanguage.entries.forEachIndexed { index, lang ->
+                        val isSelected = (lang == currentLanguage)
+                        val titleRes = when (lang) {
+                            AppLanguage.SYSTEM -> R.string.language_system
+                            AppLanguage.INDONESIAN -> R.string.language_indonesian
+                            AppLanguage.ENGLISH -> R.string.language_english
+                        }
+                        val onSelect = {
+                            if (lang != currentLanguage) {
+                                coroutineScope.launch {
+                                    AppSettings.setAppLanguage(context, lang)
+                                    (context as? Activity)?.recreate()
+                                }
+                            }
+                        }
+                        LembaranLineRow(
+                            title = stringResource(titleRes),
+                            onClick = onSelect,
+                            showDivider = index != AppLanguage.entries.lastIndex,
+                            trailing = {
+                                RadioButton(
+                                    selected = isSelected,
+                                    onClick = onSelect,
+                                    colors = RadioButtonDefaults.colors(
+                                        selectedColor = MaterialTheme.colorScheme.primary,
+                                        unselectedColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                )
+                            }
+                        )
+                    }
+                }
+            }
+
             item(key = "settings_window_mode_layer") {
                 SettingsLayer(label = stringResource(R.string.window_mode_section)) {
                     WindowMode.entries.forEachIndexed { index, mode ->
                         val isSelected = (mode == currentWindowMode)
                         LembaranLineRow(
-                            title = mode.title,
-                            subtitle = mode.description,
+                            title = stringResource(mode.titleRes),
+                            subtitle = stringResource(mode.descriptionRes),
                             onClick = {
                                 coroutineScope.launch {
                                     AppSettings.setWindowMode(context, mode)

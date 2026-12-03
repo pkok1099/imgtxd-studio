@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -32,7 +33,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.onlasdan.studio.R
 import com.onlasdan.studio.ui.theme.AppRadius
 import com.onlasdan.studio.ui.theme.DockTopShape
 import com.onlasdan.studio.ui.theme.Motion
@@ -110,7 +113,7 @@ private fun DockBody(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(horizontal = 0.dp, vertical = 10.dp),
+                .padding(horizontal = 6.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.Top
         ) {
@@ -128,8 +131,8 @@ private fun DockItemButton(item: ContextualDockItem, modifier: Modifier = Modifi
     val contentColor by animateColorFixed(
         targetValue = when {
             !item.isEnabled -> MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.35f)
-            item.isSelected -> Color.White
-            else -> MaterialTheme.colorScheme.onPrimary
+            item.isSelected -> MaterialTheme.colorScheme.onPrimary
+            else -> MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.68f)
         },
         animationSpec = Motion.quickSpec(),
         label = "dockContentColor"
@@ -137,23 +140,25 @@ private fun DockItemButton(item: ContextualDockItem, modifier: Modifier = Modifi
 
     Column(
         modifier = modifier
-            .widthIn(min = 56.dp)
+            .widthIn(min = 64.dp)
+            .heightIn(min = 56.dp)
             .clip(RoundedCornerShape(AppRadius.control))
             .clickable(
                 interactionSource = interactionSource,
-                indication = ripple(bounded = true, radius = 24.dp),
+                indication = ripple(bounded = true),
                 enabled = item.isEnabled,
                 onClick = item.onClick
             )
-            .padding(horizontal = 2.dp, vertical = 2.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+            .padding(horizontal = 4.dp, vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
     ) {
         Box(contentAlignment = Alignment.Center) {
             Icon(
                 imageVector = item.icon,
                 contentDescription = item.contentDescription,
                 tint = contentColor,
-                modifier = Modifier.size(21.dp)
+                modifier = Modifier.size(24.dp)
             )
 
             // Marks the active file or an unsaved change on the field.
@@ -161,13 +166,13 @@ private fun DockItemButton(item: ContextualDockItem, modifier: Modifier = Modifi
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .size(6.dp)
-                        .background(Color.White, CircleShape)
+                        .size(7.dp)
+                        .background(MaterialTheme.colorScheme.onPrimary, CircleShape)
                 )
             }
         }
 
-        Spacer(Modifier.size(3.dp))
+        Spacer(Modifier.size(4.dp))
 
         Text(
             text = item.label ?: defaultDockLabel(item.id),
@@ -180,31 +185,30 @@ private fun DockItemButton(item: ContextualDockItem, modifier: Modifier = Modifi
     }
 }
 
+@Composable
 private fun defaultDockLabel(id: String): String = when (id) {
-    "home" -> "Home"
-    "archive" -> "Arsip"
-    "txd" -> "TXD"
-    "history" -> "Riwayat"
-    "settings" -> "Pengaturan"
-    "search" -> "Cari"
-    "add" -> "Tambah"
-    "import" -> "Impor"
-    "view" -> "Tampilan"
-    "save" -> "Simpan"
-    "more" -> "Opsi"
-    "export" -> "Ekspor"
-    "delete" -> "Hapus"
-    "select_all" -> "Semua"
-    "cancel" -> "Batal"
-    "export_selected" -> "Ekspor"
-    "delete_selected" -> "Hapus"
-    "add_textures" -> "Tambah"
-    "auto_replace" -> "Ganti"
-    "cancel_selection" -> "Batal"
-    "mode" -> "Mode"
-    "preview" -> "Pratinjau"
-    "apply_changes" -> "Terapkan"
-    "apply_original" -> "Terapkan"
-    "apply" -> "Terapkan"
+    "home" -> stringResource(R.string.dock_label_home)
+    "archive" -> stringResource(R.string.dock_label_archive)
+    "txd" -> stringResource(R.string.dock_label_txd)
+    "history" -> stringResource(R.string.dock_label_history)
+    "settings" -> stringResource(R.string.dock_label_settings)
+    "search" -> stringResource(R.string.dock_label_search)
+    "add" -> stringResource(R.string.dock_label_add)
+    "import" -> stringResource(R.string.dock_label_import)
+    "view" -> stringResource(R.string.dock_label_view)
+    "save" -> stringResource(R.string.dock_label_save)
+    "more" -> stringResource(R.string.dock_label_more)
+    "export" -> stringResource(R.string.dock_label_export)
+    "delete" -> stringResource(R.string.dock_label_delete)
+    "select_all" -> stringResource(R.string.dock_label_select_all)
+    "cancel" -> stringResource(R.string.dock_label_cancel)
+    "export_selected" -> stringResource(R.string.dock_label_export)
+    "delete_selected" -> stringResource(R.string.dock_label_delete)
+    "add_textures" -> stringResource(R.string.dock_label_add)
+    "auto_replace" -> stringResource(R.string.dock_label_replace)
+    "cancel_selection" -> stringResource(R.string.dock_label_cancel)
+    "mode" -> stringResource(R.string.dock_label_mode)
+    "preview" -> stringResource(R.string.dock_label_preview)
+    "apply_changes", "apply_original", "apply" -> stringResource(R.string.dock_label_apply)
     else -> id.replace('_', ' ')
 }

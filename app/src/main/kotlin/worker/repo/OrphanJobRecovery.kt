@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import com.onlasdan.studio.process.AppProcess
 import com.onlasdan.studio.process.ProcessStatus
 import com.onlasdan.studio.process.ProcessType
+import com.onlasdan.studio.R
 import com.onlasdan.studio.worker.WorkerContracts
 import com.onlasdan.studio.worker.engine.CheckpointManager
 import com.onlasdan.studio.worker.engine.SafeFileWriter
@@ -145,7 +146,7 @@ object OrphanJobRecovery {
             context.workerDataStore.edit { preferences ->
                 preferences.remove(KEY_ACTIVE_JOB_ID)
                 preferences.remove(KEY_ACTIVE_TARGET_PATH)
-                preferences[KEY_LAST_CRASH_INFO] = "$CRASH_MESSAGE [Job: ${activeJobId ?: "unknown"}, Time: ${System.currentTimeMillis()}]"
+                preferences[KEY_LAST_CRASH_INFO] = "${context.getString(R.string.worker_orphan_crash_msg)} [Job: ${activeJobId ?: "unknown"}, Time: ${System.currentTimeMillis()}]"
             }
         } catch (e: Exception) {
             Log.e(TAG, "Failed to update DataStore during job recovery", e)
@@ -162,8 +163,8 @@ object OrphanJobRecovery {
             current = 0,
             total = 0,
             status = ProcessStatus.FAILED,
-            message = CRASH_MESSAGE,
-            errorMessage = CRASH_MESSAGE
+            message = context.getString(R.string.worker_orphan_crash_msg),
+            errorMessage = context.getString(R.string.worker_orphan_crash_msg)
         )
 
         listOf(failedProcess)

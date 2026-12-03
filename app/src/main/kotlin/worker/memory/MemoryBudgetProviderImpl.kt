@@ -56,6 +56,12 @@ class MemoryBudgetProviderImpl(
     private var isMemoryTrimmed: Boolean = false
 
     @Volatile
+    private var ipcMode: String? = null
+
+    @Volatile
+    private var ipcManualBudgetMb: Int? = null
+
+    @Volatile
     private var currentBudget: MemoryBudget? = null
 
     init {
@@ -165,6 +171,17 @@ class MemoryBudgetProviderImpl(
     /**
      * Mengatur ulang status pemangkasan memori kembali ke alokasi normal.
      */
+    fun updateConfig(mode: String, manualBudgetMb: Int) {
+        if (mode.isNotBlank()) {
+            ipcMode = mode
+            cachedMode = mode
+        }
+        if (manualBudgetMb > 0) {
+            ipcManualBudgetMb = manualBudgetMb
+            cachedManualBudgetMb = manualBudgetMb
+        }
+    }
+
     fun resetTrimState() {
         isMemoryTrimmed = false
     }
@@ -188,11 +205,13 @@ class MemoryBudgetProviderImpl(
     }
 
     private fun getEffectiveMode(): String {
+        ipcMode?.takeIf { it.isNotBlank() }?.let { return it }
         val spMode = sharedPreferences.getString(WorkerContracts.PREF_KEY_MEMORY_MODE, null)
         return if (!spMode.isNullOrBlank()) spMode else cachedMode
     }
 
     private fun getEffectiveManualBudgetMb(): Int {
+        ipcManualBudgetMb?.takeIf { it > 0 }?.let { return it }
         if (sharedPreferences.contains(WorkerContracts.PREF_KEY_MANUAL_BUDGET_MB)) {
             val spVal = try {
                 sharedPreferences.getInt(

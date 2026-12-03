@@ -176,6 +176,15 @@ class WorkerService : Service() {
             this@WorkerService.backgroundCoreLimit = maxCores.coerceIn(1, total)
             Log.d(TAG, "Background core limit: ${this@WorkerService.backgroundCoreLimit} of $total cores")
         }
+
+        override fun setMemoryBudgetConfig(mode: String, manualBudgetMb: Int) {
+            (memoryBudgetProvider as? MemoryBudgetProviderImpl)?.updateConfig(mode, manualBudgetMb)
+            Log.d(TAG, "Memory budget config synced via AIDL: mode=$mode, manualMb=$manualBudgetMb")
+        }
+    }
+
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(com.onlasdan.studio.util.LocaleHelper.wrapContext(newBase))
     }
 
     override fun onCreate() {
