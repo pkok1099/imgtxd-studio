@@ -1,5 +1,5 @@
 <resources>
-    <string name="about_app_item_desc">v3.5.0 • Core Rust ngebut &amp; lisensi open-source</string>
+    <string name="about_app_item_desc">v3.5.1 • Core Rust ngebut &amp; lisensi open-source</string>
     <string name="about_app_item_title">Tentang ImgTxd Studio</string>
     <string name="about_desc_1">ImgTxd Studio itu tool Android modern buat edit arsip .img sama tekstur .txd, udah support arsitektur RenderWare game GTA era 3D (San Andreas, Vice City, III) dan Bully.</string>
     <string name="about_desc_2">Udah ada integrasi Shizuku juga, jadi bisa langsung akses folder Android/data tanpa perlu root.</string>
@@ -23,7 +23,7 @@
     <string name="app_integrity_violation_desc">Aplikasi ngedeteksi nama paket diubah (repackaging) atau ada modifikasi kode ilegal. Biar sistem &amp; file game kamu tetap aman, ImgTxd Studio gak bisa jalan kalau udah dioprek.\n\nAplikasi bakal nutup otomatis.</string>
     <string name="app_integrity_violation_title">Integritas Aplikasi Bermasalah</string>
     <string name="app_name">ImgTxd Studio</string>
-    <string name="app_version_short">v3.5.0</string>
+    <string name="app_version_short">v3.5.1</string>
     <string name="theme_mode_title">Tema</string>
     <string name="theme_mode_desc">Pilih warna lembaran; aksen vermilion tetap kepake di dua tema.</string>
     <string name="theme_light">Terang</string>

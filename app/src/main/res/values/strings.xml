@@ -1,5 +1,5 @@
 <resources>
-    <string name="about_app_item_desc">v3.5.0 • High-speed Rust core &amp; open-source licenses</string>
+    <string name="about_app_item_desc">v3.5.1 • High-speed Rust core &amp; open-source licenses</string>
     <string name="about_app_item_title">About ImgTxd Studio</string>
     <string name="about_desc_1">ImgTxd Studio is a modern Android tool for editing .img archives and .txd textures, supporting the RenderWare architecture of 3D-era GTA games (San Andreas, Vice City, III) and Bully.</string>
     <string name="about_desc_2">Includes Shizuku integration for direct access to the restricted Android/data folder without root.</string>
@@ -23,7 +23,7 @@
     <string name="app_integrity_violation_desc">The app detected package renaming (repackaging) or unauthorized code changes. For system integrity and your game files\' safety, ImgTxd Studio is not allowed to run in a modified state.\n\nThe app will close automatically.</string>
     <string name="app_integrity_violation_title">App Integrity Violation</string>
     <string name="app_name">ImgTxd Studio</string>
-    <string name="app_version_short">v3.5.0</string>
+    <string name="app_version_short">v3.5.1</string>
     <string name="theme_mode_title">Theme</string>
     <string name="theme_mode_desc">Choose the sheet colour; the vermilion field stays in both themes.</string>
     <string name="theme_light">Light</string>
