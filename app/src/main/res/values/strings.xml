@@ -4,7 +4,7 @@
     <string name="about_desc_1">ImgTxd Studio is a modern Android tool for editing .img archives and .txd textures, supporting the RenderWare architecture of 3D-era GTA games (San Andreas, Vice City, III) and Bully.</string>
     <string name="about_desc_2">Includes Shizuku integration for direct access to the restricted Android/data folder without root.</string>
     <string name="about_design_arch">ProcessRepository Runtime Queue • Multi-Window Strategy</string>
-    <string name="about_design_theme">Lembaran Naik • Jetpack Compose • Material 3</string>
+    <string name="about_design_theme">Vermilion theme • Jetpack Compose • Material 3</string>
     <string name="about_legal_disclaimer">This app is an independent piece of software and is not affiliated with Rockstar Games, Take-Two Interactive, or related game developers.</string>
     <string name="about_section_about">About the app</string>
     <string name="about_section_design">Design &amp; architecture</string>
@@ -279,7 +279,7 @@
     <string name="no_operations_desc">Exports, rebuilds, audio fixes, and batch texture exports will be logged here once completed.</string>
     <string name="no_operations_yet">No Operations Yet</string>
     <string name="no_recent_files">No recently opened files.</string>
-    <string name="archive_block_theme">Lembaran Naik</string>
+    <string name="archive_block_theme">Vermilion theme</string>
     <string name="archive_block_theme_desc">Vermilion field, 24dp sheet, 56dp rows.</string>
     <string name="open_desk_mode">Open Desk Mode (Dim Screen, Anti-Sleep)</string>
     <string name="open_edit_texture_txd">Open &amp; Edit Texture (TXD)</string>
