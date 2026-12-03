@@ -20,6 +20,8 @@ import androidx.compose.ui.unit.dp
 import com.onlasdan.studio.R
 import com.onlasdan.studio.ui.components.SectionLabel
 import com.onlasdan.studio.ui.theme.Spacing
+import android.app.Activity
+import com.onlasdan.studio.util.AppLanguage
 import com.onlasdan.studio.util.AppSettings
 import com.onlasdan.studio.util.ThemeMode
 import com.onlasdan.studio.util.WindowMode
@@ -35,6 +37,7 @@ fun SettingsBottomSheet(
     val currentMode by AppSettings.getWindowModeFlow(context).collectAsState(initial = AppSettings.cachedWindowMode)
     val currentTheme by AppSettings.getThemeModeFlow(context).collectAsState(initial = AppSettings.cachedThemeMode)
     val currentDynamicColor by AppSettings.getDynamicColorFlow(context).collectAsState(initial = AppSettings.cachedDynamicColor)
+    val currentLanguage by AppSettings.getAppLanguageFlow(context).collectAsState(initial = AppSettings.cachedAppLanguage)
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     FloatingSheet(
@@ -109,11 +112,6 @@ fun SettingsBottomSheet(
                                     style = MaterialTheme.typography.titleMedium,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
-                                Text(
-                                    text = stringResource(R.string.theme_mode_desc),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
                             }
                         }
 
@@ -165,11 +163,6 @@ fun SettingsBottomSheet(
                                     style = MaterialTheme.typography.titleMedium,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
-                                Text(
-                                    text = stringResource(R.string.theme_dynamic_color_desc),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
                             }
                             Switch(
                                 checked = currentDynamicColor,
@@ -179,6 +172,82 @@ fun SettingsBottomSheet(
                                     }
                                 }
                             )
+                        }
+                    }
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                SectionLabel(text = stringResource(R.string.language_section))
+                Card(
+                    shape = MaterialTheme.shapes.medium,
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(Spacing.m),
+                        verticalArrangement = Arrangement.spacedBy(Spacing.xs)
+                    ) {
+                        AppLanguage.entries.forEach { lang ->
+                            val isSelected = (lang == currentLanguage)
+                            val titleRes = when (lang) {
+                                AppLanguage.SYSTEM -> R.string.language_system
+                                AppLanguage.INDONESIAN -> R.string.language_indonesian
+                                AppLanguage.ENGLISH -> R.string.language_english
+                            }
+                            val onSelect = {
+                                if (lang != currentLanguage) {
+                                    coroutineScope.launch {
+                                        AppSettings.setAppLanguage(context, lang)
+                                        (context as? Activity)?.recreate()
+                                    }
+                                }
+                            }
+                            Surface(
+                                shape = MaterialTheme.shapes.small,
+                                color = if (isSelected)
+                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
+                                else
+                                    MaterialTheme.colorScheme.surfaceContainer,
+                                border = if (isSelected)
+                                    BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.6f))
+                                else
+                                    null,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(MaterialTheme.shapes.small)
+                                    .clickable(onClick = onSelect)
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(Spacing.m),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    RadioButton(
+                                        selected = isSelected,
+                                        onClick = onSelect,
+                                        colors = RadioButtonDefaults.colors(
+                                            selectedColor = MaterialTheme.colorScheme.primary,
+                                            unselectedColor = MaterialTheme.colorScheme.outline
+                                        )
+                                    )
+                                    Spacer(modifier = Modifier.width(Spacing.s))
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(Spacing.xxs)
+                                    ) {
+                                        Text(
+                                            text = stringResource(titleRes),
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -243,12 +312,12 @@ fun SettingsBottomSheet(
                                         verticalArrangement = Arrangement.spacedBy(Spacing.xxs)
                                     ) {
                                         Text(
-                                            text = mode.title,
+                                            text = stringResource(mode.titleRes),
                                             style = MaterialTheme.typography.titleSmall,
                                             color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                                         )
                                         Text(
-                                            text = mode.description,
+                                            text = stringResource(mode.descriptionRes),
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -258,7 +327,7 @@ fun SettingsBottomSheet(
                         }
 
                         Text(
-                            text = "Window mode settings apply to the next window or file you open.",
+                            text = stringResource(R.string.window_mode_next_open_note),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = Spacing.s, vertical = Spacing.xs)

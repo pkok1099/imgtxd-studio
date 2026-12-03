@@ -241,7 +241,7 @@ fun TxdEditorScreen(
         ContextualDockItem(
             id = "export_selected",
             icon = Icons.Outlined.FileDownload,
-            contentDescription = "Ekspor tekstur terpilih",
+            contentDescription = stringResource(R.string.txd_export_selected_textures),
             onClick = { showExportSelectedPicker = true }
         ),
         ContextualDockItem(
@@ -253,13 +253,13 @@ fun TxdEditorScreen(
         ContextualDockItem(
             id = "select_all",
             icon = Icons.Outlined.SelectAll,
-            contentDescription = "Select all textures",
+            contentDescription = stringResource(R.string.txd_select_all_textures),
             onClick = { selectedTextures = textures.toSet() }
         ),
         ContextualDockItem(
             id = "cancel_selection",
             icon = Icons.Outlined.Close,
-            contentDescription = "Clear selection",
+            contentDescription = stringResource(R.string.txd_clear_selection),
             onClick = {
                 selectedTextures = emptySet()
                 isSelectionMode = false
@@ -283,7 +283,7 @@ fun TxdEditorScreen(
         ContextualDockItem(
             id = "search",
             icon = Icons.Outlined.Search,
-            contentDescription = "Cari tekstur",
+            contentDescription = stringResource(R.string.txd_search_textures),
             isSelected = isSearching,
             onClick = { isSearching = !isSearching }
         ),
@@ -298,14 +298,14 @@ fun TxdEditorScreen(
             ContextualDockItem(
                 id = "auto_replace",
                 icon = Icons.Outlined.AutoFixHigh,
-                contentDescription = "Auto Replace Tekstur",
+                contentDescription = stringResource(R.string.txd_auto_replace_cd),
                 onClick = { showAutoReplaceModeChoice = true }
             )
         },
         ContextualDockItem(
             id = "save",
             icon = Icons.Outlined.Save,
-            contentDescription = "Save Texture",
+            contentDescription = stringResource(R.string.txd_save_texture_cd),
             showDotBadge = hasUnsavedChanges,
             isEnabled = hasUnsavedChanges,
             onClick = { onSaveTxd?.invoke() }
@@ -313,7 +313,7 @@ fun TxdEditorScreen(
         ContextualDockItem(
             id = "more",
             icon = Icons.Outlined.Settings,
-            contentDescription = "Opsi lainnya",
+            contentDescription = stringResource(R.string.more_options),
             onClick = { showMoreActionsSheet = true }
         )
     )

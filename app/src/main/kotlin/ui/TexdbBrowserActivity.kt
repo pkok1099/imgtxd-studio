@@ -82,6 +82,10 @@ import java.io.File
  * back to the game folder from the menu.
  */
 class TexdbBrowserActivity : ComponentActivity() {
+    override fun attachBaseContext(newBase: android.content.Context) {
+        super.attachBaseContext(com.onlasdan.studio.util.LocaleHelper.wrapContext(newBase))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         // Android 16 (targetSdk 36) memaksa edge-to-edge tanpa opt-out;
         // panggil eksplisit agar tampilan system bar konsisten di API 31+.
@@ -464,7 +468,7 @@ private fun TexdbBrowserScreen(
             onImportTxd = { showTxdPicker = true },
             onRebuildCache = {
                 if (cacheDirPath != null) {
-                    busyText = "Rebuilding cache…"
+                    busyText = context.getString(R.string.texdb_rebuilding_cache_busy)
                     scope.launch {
                         val result = withContext(Dispatchers.IO) {
                             NativeCore.texdbRebuildCache(cacheDirPath)
@@ -487,7 +491,7 @@ private fun TexdbBrowserScreen(
             onCheckDff = { showDffPicker = true },
             onApplyToGame = if (gameDirPath != null) {
                 {
-                    busyText = "Copying cache to game folder…"
+                    busyText = context.getString(R.string.copying_cache_shizuku)
                     scope.launch {
                         val (code, _) = withContext(Dispatchers.IO) {
                             ShizukuManager.exec(
@@ -799,7 +803,7 @@ private fun TexdbBrowserScreen(
             onFileSelected = { path, isShizuku ->
                 showDffPicker = false
                 if (cacheDirPath != null) {
-                    busyText = "Checking DFF textures…"
+                    busyText = context.getString(R.string.texdb_checking_dff_busy)
                     scope.launch {
                         try {
                             val stageDir = File(context.cacheDir, "texdb_import_stage")

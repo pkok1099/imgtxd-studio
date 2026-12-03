@@ -127,7 +127,7 @@ fun ProcessDetailBottomSheet(
     if (showConfirmCancel) {
         ConfirmSheet(
             title = stringResource(R.string.cancel_process_dialog_title),
-            message = "Cancel this operation? Unfinished changes will be rolled back safely.",
+            message = stringResource(R.string.cancel_process_dialog_desc),
             confirmLabel = stringResource(R.string.confirm_cancel_process),
             dismissLabel = stringResource(R.string.dismiss_continue_process),
             danger = true,

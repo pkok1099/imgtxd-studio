@@ -77,6 +77,10 @@ import java.io.File
  * (Shizuku), calls the engine, and writes the merged text it returns.
  */
 class DataLinesActivity : ComponentActivity() {
+    override fun attachBaseContext(newBase: android.content.Context) {
+        super.attachBaseContext(com.onlasdan.studio.util.LocaleHelper.wrapContext(newBase))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         // Android 16 (targetSdk 36) memaksa edge-to-edge tanpa opt-out;
         // panggil eksplisit agar tampilan system bar konsisten di API 31+.
@@ -361,7 +365,7 @@ private fun DataLinesScreen(sourcePath: String?, isShizuku: Boolean, onBack: () 
                             }) {
                                 Icon(
                                     imageVector = Icons.Outlined.ContentPaste,
-                                    contentDescription = "Paste from clipboard"
+                                    contentDescription = stringResource(R.string.paste_from_clipboard)
                                 )
                             }
                         },

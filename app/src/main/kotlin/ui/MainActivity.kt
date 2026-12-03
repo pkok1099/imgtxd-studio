@@ -105,7 +105,6 @@ import com.onlasdan.studio.util.WindowLauncher
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.heightIn
@@ -169,6 +168,10 @@ class MainActivity : ComponentActivity() {
         if (requestCode == ShizukuManager.SHIZUKU_REQUEST_CODE) {
             viewModel.updatePermissionStatus()
         }
+    }
+
+    override fun attachBaseContext(newBase: android.content.Context) {
+        super.attachBaseContext(com.onlasdan.studio.util.LocaleHelper.wrapContext(newBase))
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -633,7 +636,7 @@ fun MainScreen(
         ContextualDockItem(
             id = "archive",
             icon = Icons.Outlined.FolderOpen,
-            contentDescription = "IMG Archive",
+            contentDescription = stringResource(R.string.img_archive_default_title),
             showDotBadge = isImgOpen,
             isSelected = activeDockTab == "archive",
             onClick = {
@@ -671,7 +674,7 @@ fun MainScreen(
         ContextualDockItem(
             id = "history",
             icon = Icons.Outlined.History,
-            contentDescription = "Operations History",
+            contentDescription = stringResource(R.string.operations_history_title),
             isSelected = activeDockTab == "history",
             onClick = {
                 switchTab("history")
@@ -702,7 +705,7 @@ fun MainScreen(
         ContextualDockItem(
             id = "archive",
             icon = Icons.Outlined.FolderOpen,
-            contentDescription = "IMG Archive",
+            contentDescription = stringResource(R.string.img_archive_default_title),
             showDotBadge = isImgOpen,
             onClick = {
                 if (isImgOpen) {
@@ -738,7 +741,7 @@ fun MainScreen(
         ContextualDockItem(
             id = "history",
             icon = Icons.Outlined.History,
-            contentDescription = "Operations History",
+            contentDescription = stringResource(R.string.operations_history_title),
             isSelected = true,
             onClick = { /* Already on history */ }
         ),
@@ -767,7 +770,7 @@ fun MainScreen(
         ContextualDockItem(
             id = "archive",
             icon = Icons.Outlined.FolderOpen,
-            contentDescription = "IMG Archive",
+            contentDescription = stringResource(R.string.img_archive_default_title),
             showDotBadge = isImgOpen,
             onClick = {
                 if (isImgOpen) {
@@ -803,7 +806,7 @@ fun MainScreen(
         ContextualDockItem(
             id = "history",
             icon = Icons.Outlined.History,
-            contentDescription = "Operations History",
+            contentDescription = stringResource(R.string.operations_history_title),
             isSelected = false,
             onClick = {
                 switchTab("history")
@@ -823,26 +826,26 @@ fun MainScreen(
         ContextualDockItem(
             id = "home",
             icon = Icons.Outlined.Home,
-            contentDescription = "Back to Home",
+            contentDescription = stringResource(R.string.back_to_home),
             onClick = { switchTab("home") }
         ),
         ContextualDockItem(
             id = "search",
             icon = Icons.Outlined.Search,
-            contentDescription = "Search archive entries",
+            contentDescription = stringResource(R.string.search_archive_entries),
             isSelected = isSearchExpanded,
             onClick = { isSearchExpanded = !isSearchExpanded }
         ),
         ContextualDockItem(
             id = "add",
             icon = Icons.Outlined.Add,
-            contentDescription = "Add files to archive",
+            contentDescription = stringResource(R.string.add_files_to_archive),
             onClick = { showAddFilePicker = true }
         ),
         ContextualDockItem(
             id = "save",
             icon = Icons.Outlined.Save,
-            contentDescription = "Save IMG archive",
+            contentDescription = stringResource(R.string.save_img_archive),
             showDotBadge = uiState.hasUnsavedChanges,
             isEnabled = uiState.hasUnsavedChanges,
             onClick = { viewModel.rebuildArchive() }
@@ -850,7 +853,7 @@ fun MainScreen(
         ContextualDockItem(
             id = "more",
             icon = Icons.Outlined.Settings,
-            contentDescription = "Opsi lainnya",
+            contentDescription = stringResource(R.string.more_options),
             onClick = { showMoreActionsSheet = true }
         )
     )
@@ -860,25 +863,25 @@ fun MainScreen(
         ContextualDockItem(
             id = "export",
             icon = Icons.Outlined.FileDownload,
-            contentDescription = "Export selected files",
+            contentDescription = stringResource(R.string.export_selected_files),
             onClick = { showExtractSelectedPicker = true }
         ),
         ContextualDockItem(
             id = "delete",
             icon = Icons.Outlined.Delete,
-            contentDescription = "Delete selected files",
+            contentDescription = stringResource(R.string.delete_selected_files),
             onClick = { showDeleteSelectedDialog = true }
         ),
         ContextualDockItem(
             id = "select_all",
             icon = Icons.Outlined.Checklist,
-            contentDescription = "Select all entries",
+            contentDescription = stringResource(R.string.select_all_entries),
             onClick = { viewModel.selectAll() }
         ),
         ContextualDockItem(
             id = "cancel",
             icon = Icons.Outlined.Close,
-            contentDescription = "Batalkan seleksi",
+            contentDescription = stringResource(R.string.dock_cancel_selection),
             onClick = { viewModel.clearSelection() }
         )
     )
@@ -1638,7 +1641,7 @@ fun MainScreen(
     // 3c. Multi-TXD Export: pick TXD files, options dialog, destination folder
     if (showMultiTxdPicker) {
         FilePickerDialog(
-            title = "Pick TXD files to export",
+            title = stringResource(R.string.pick_txd_files_export),
             mode = PickerMode.PICK_MULTIPLE_TXD,
             onDismissRequest = { showMultiTxdPicker = false },
             onMultipleFilesSelected = { filePaths, isShizuku ->
@@ -1670,7 +1673,7 @@ fun MainScreen(
                     onCheckedChange = { multiTxdSubfolders = it }
                 )
                 Text(
-                    text = "Subfolder per TXD",
+                    text = stringResource(R.string.multi_txd_subfolder_option),
                     style = MaterialTheme.typography.bodyMedium
                 )
             }
@@ -1695,7 +1698,7 @@ fun MainScreen(
                         contentColor = MaterialTheme.colorScheme.onPrimary
                     )
                 ) {
-                    Text("Pick destination folder")
+                    Text(stringResource(R.string.pick_destination_folder))
                 }
             }
         }
@@ -1704,7 +1707,7 @@ fun MainScreen(
     if (showMultiTxdDestPicker) {
         val files = pendingMultiTxdFiles
         FilePickerDialog(
-            title = "Pick a destination folder",
+            title = stringResource(R.string.pick_destination_folder),
             mode = PickerMode.PICK_FOLDER,
             onDismissRequest = { showMultiTxdDestPicker = false },
             onFileSelected = { folderPath, _ ->
@@ -1744,8 +1747,8 @@ fun MainScreen(
     // 7. Busy Process Sheet (Back Navigation Rule 3)
     if (showBusyProcessDialog) {
         ConfirmSheet(
-            title = "Process running",
-            message = "Process '${currentProcess?.title}' is running in the background.\n\nYou can go back to Home while it runs, or stay on this screen.",
+            title = stringResource(R.string.busy_process_running_title),
+            message = stringResource(R.string.busy_process_running_msg, currentProcess?.title ?: ""),
             confirmLabel = "Run in background",
             dismissLabel = "Stay here",
             onDismissRequest = { showBusyProcessDialog = false },
@@ -1759,9 +1762,9 @@ fun MainScreen(
     // 8. Unsaved Close Prompt Sheet
     if (showUnsavedClosePrompt) {
         ConfirmSheet(
-            title = "Close without saving?",
-            message = "This archive has changes not yet rebuilt/saved to disk. Closing now discards them.",
-            confirmLabel = "Close anyway",
+            title = stringResource(R.string.close_without_saving_title),
+            message = stringResource(R.string.close_without_saving_desc),
+            confirmLabel = stringResource(R.string.close_anyway),
             dismissLabel = "Cancel",
             danger = true,
             onDismissRequest = { showUnsavedClosePrompt = false },

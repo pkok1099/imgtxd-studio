@@ -16,6 +16,7 @@ import com.onlasdan.studio.worker.IWorkerService
 import com.onlasdan.studio.worker.WorkerContracts
 import com.onlasdan.studio.worker.workerDataStore
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
 import com.onlasdan.studio.worker.model.JobProgress
 import com.onlasdan.studio.worker.model.JobRequest
 import com.onlasdan.studio.worker.model.JobResult
@@ -81,6 +82,12 @@ class WorkerProcessRepositoryImpl private constructor(
     private var serviceBinder: IBinder? = null
     @Volatile
     private var isBound = false
+
+    @Volatile
+    private var currentMemoryMode: String = WorkerContracts.DEFAULT_MEMORY_MODE
+
+    @Volatile
+    private var currentManualBudgetMb: Int = WorkerContracts.DEFAULT_MANUAL_BUDGET_MB
 
     private val pendingResults = ConcurrentHashMap<String, CompletableDeferred<JobResult>>()
     private val processMetadata = ConcurrentHashMap<String, ProcessMetadata>()
@@ -166,6 +173,7 @@ class WorkerProcessRepositoryImpl private constructor(
                 try {
                     svc.setAppForegroundState(isAppInForeground)
                     svc.setBackgroundCoreLimit(currentBackgroundCoreLimit)
+                    svc.setMemoryBudgetConfig(currentMemoryMode, currentManualBudgetMb)
                     val activeJobs = svc.activeJobs
                     if (!activeJobs.isNullOrEmpty()) {
                         handleQueueChanged(activeJobs)
@@ -209,15 +217,24 @@ class WorkerProcessRepositoryImpl private constructor(
             ensureConnected()
         }
 
-        // 3. Amati perubahan setting background CPU cores dari DataStore
+        // 3. Amati perubahan setting background CPU cores & memory budget dari DataStore
         scope.launch {
             try {
                 context.workerDataStore.data.collect { prefs ->
                     val cores = prefs[intPreferencesKey(WorkerContracts.PREF_KEY_BACKGROUND_CPU_CORES)]
                         ?: WorkerContracts.DEFAULT_BACKGROUND_CPU_CORES
                     currentBackgroundCoreLimit = cores
+
+                    val memMode = prefs[stringPreferencesKey(WorkerContracts.PREF_KEY_MEMORY_MODE)]
+                        ?: WorkerContracts.DEFAULT_MEMORY_MODE
+                    val memMb = prefs[intPreferencesKey(WorkerContracts.PREF_KEY_MANUAL_BUDGET_MB)]
+                        ?: WorkerContracts.DEFAULT_MANUAL_BUDGET_MB
+                    currentMemoryMode = memMode
+                    currentManualBudgetMb = memMb
+
                     try {
                         service?.setBackgroundCoreLimit(cores)
+                        service?.setMemoryBudgetConfig(memMode, memMb)
                     } catch (_: Exception) {}
                 }
             } catch (_: Exception) {}

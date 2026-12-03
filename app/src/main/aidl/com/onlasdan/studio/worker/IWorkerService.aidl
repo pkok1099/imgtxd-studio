@@ -13,4 +13,5 @@ interface IWorkerService {
     void unregisterCallback(IWorkerCallback callback);
     void setAppForegroundState(boolean isForeground);
     void setBackgroundCoreLimit(int maxCores);
+    void setMemoryBudgetConfig(String mode, int manualBudgetMb);
 }
