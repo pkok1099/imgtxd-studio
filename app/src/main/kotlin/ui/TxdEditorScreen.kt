@@ -8,8 +8,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.*
@@ -23,8 +21,6 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.onlasdan.studio.R
@@ -35,9 +31,12 @@ import com.onlasdan.studio.process.ProcessStatus
 import com.onlasdan.studio.txd.MipFilter
 import com.onlasdan.studio.txd.TextureImportOptions
 import com.onlasdan.studio.txd.TextureNames
+import com.onlasdan.studio.txd.TXD_THUMB_LARGE
+import com.onlasdan.studio.txd.TXD_THUMB_LIST
 import com.onlasdan.studio.txd.TxdEntry
-import com.onlasdan.studio.ui.framework.ArchiveEntryCard
+import com.onlasdan.studio.ui.framework.ArchiveStrataRow
 import com.onlasdan.studio.ui.framework.ArchiveScreen
+import com.onlasdan.studio.ui.framework.TextureSlab
 import com.onlasdan.studio.ui.framework.ContextualDockItem
 import com.onlasdan.studio.ui.framework.ContextualPillDock
 import com.onlasdan.studio.ui.settings.RuntimeSettingsSheet
@@ -46,7 +45,8 @@ import com.onlasdan.studio.ui.sheets.MoreActionsBottomSheet
 import com.onlasdan.studio.ui.sheets.ProcessDetailBottomSheet
 import com.onlasdan.studio.ui.sheets.ReplacementThumbnail
 import com.onlasdan.studio.ui.sheets.TextureDetailBottomSheet
-import com.onlasdan.studio.ui.theme.SemanticColors
+import com.onlasdan.studio.ui.theme.LembaranThumbTxd
+import com.onlasdan.studio.ui.theme.Spacing
 import com.onlasdan.studio.util.AppSettings
 import com.onlasdan.studio.util.ShizukuManager
 import com.onlasdan.studio.util.TxdViewMode
@@ -322,6 +322,8 @@ fun TxdEditorScreen(
     ArchiveScreen(
         title = txdName.ifBlank { stringResource(R.string.txd_textures_title) },
         subtitle = if (textures.isEmpty()) stringResource(R.string.txd_no_textures) else stringResource(R.string.txd_textures_count, textures.size),
+        heroKicker = stringResource(R.string.lembaran_hero_txd),
+        heroValue = textures.size.toString(),
         isShizukuActive = ShizukuManager.isShizukuAvailable() && ShizukuManager.hasPermission(),
         onShizukuClick = {
             if (!ShizukuManager.isShizukuAvailable()) {
@@ -343,6 +345,8 @@ fun TxdEditorScreen(
         },
         emptyActionLabel = if (textures.isEmpty() && !isLoading && onAddTextures != null) stringResource(R.string.txd_maker_empty_cta_add) else null,
         onEmptyAction = if (textures.isEmpty() && !isLoading && onAddTextures != null) ({ showAddTexturesPicker = true }) else null,
+        emptyThumbLabel = "TXD",
+        emptyThumbColor = LembaranThumbTxd,
         isSearching = isSearching,
         searchQuery = searchQuery,
         searchPlaceholder = stringResource(R.string.txd_search_placeholder),
@@ -357,31 +361,45 @@ fun TxdEditorScreen(
         },
         gridColumns = if (txdViewMode == TxdViewMode.LARGE) 2 else 1,
         itemContent = { entry ->
-            ArchiveEntryCard(
-                title = entry.name,
-                subtitle = if (txdViewMode == TxdViewMode.LARGE)
-                    entry.dimensionsLabel
-                else
-                    "${entry.dimensionsLabel} • ${entry.formatLabel} • ${entry.depth}-bit",
-                bitmap = entry.bitmap,
-                isSelected = selectedTextures.contains(entry),
-                isSelectionMode = isSelectionMode,
-                isLargeImage = (txdViewMode == TxdViewMode.LARGE),
-                onClick = {
-                    if (isSelectionMode) {
-                        selectedTextures = if (selectedTextures.contains(entry))
-                            selectedTextures - entry
-                        else
-                            selectedTextures + entry
-                    } else {
-                        selectedTextureForDetail = entry
-                    }
-                },
-                onLongClick = {
-                    isSelectionMode = true
-                    selectedTextures = selectedTextures + entry
+            val onClick: () -> Unit = {
+                if (isSelectionMode) {
+                    selectedTextures = if (selectedTextures.contains(entry))
+                        selectedTextures - entry
+                    else
+                        selectedTextures + entry
+                } else {
+                    selectedTextureForDetail = entry
                 }
-            )
+                Unit
+            }
+            val onLongClick: () -> Unit = {
+                isSelectionMode = true
+                selectedTextures = selectedTextures + entry
+            }
+            if (txdViewMode == TxdViewMode.LARGE) {
+                TextureSlab(
+                    title = entry.name,
+                    meta = "${entry.dimensionsLabel} · ${entry.formatLabel}",
+                    bitmap = entry.thumb(TXD_THUMB_LARGE),
+                    isSelected = selectedTextures.contains(entry),
+                    isSelectionMode = isSelectionMode,
+                    onClick = onClick,
+                    onLongClick = onLongClick
+                )
+            } else {
+                ArchiveStrataRow(
+                    title = entry.name,
+                    meta = "${entry.depth}-bit",
+                    description = "${entry.dimensionsLabel} · ${entry.formatLabel}",
+                    thumbnail = entry.thumb(TXD_THUMB_LIST),
+                    thumbLabel = "TXD",
+                    thumbColor = LembaranThumbTxd,
+                    isSelected = selectedTextures.contains(entry),
+                    isSelectionMode = isSelectionMode,
+                    onClick = onClick,
+                    onLongClick = onLongClick
+                )
+            }
         },
         dockContent = {
             if (showDock) {
@@ -539,7 +557,7 @@ fun TxdEditorScreen(
 
         FloatingSheet(onDismissRequest = { entryToRename = null }) {
             SheetTitle(stringResource(R.string.txd_rename_texture_title))
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(Spacing.m))
 
             Text(
                 text = stringResource(R.string.txd_rename_dff_warning),
@@ -547,7 +565,7 @@ fun TxdEditorScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(Spacing.m))
 
             OutlinedTextField(
                 value = newNameInput,
@@ -561,19 +579,23 @@ fun TxdEditorScreen(
                 isError = inputError != null,
                 supportingText = inputError?.let { { Text(it) } },
                 singleLine = true,
+                shape = MaterialTheme.shapes.small,
                 modifier = Modifier.fillMaxWidth()
             )
 
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(Spacing.xl))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End
             ) {
-                TextButton(onClick = { entryToRename = null }) {
+                TextButton(
+                    onClick = { entryToRename = null },
+                    shape = MaterialTheme.shapes.small
+                ) {
                     Text(stringResource(R.string.cancel))
                 }
-                Spacer(modifier = Modifier.width(8.dp))
+                Spacer(modifier = Modifier.width(Spacing.s))
                 Button(
                     onClick = {
                         val trimmed = newNameInput.trim()
@@ -588,7 +610,8 @@ fun TxdEditorScreen(
                                 onRenameTexture?.invoke(idx, trimmed)
                             }
                         }
-                    }
+                    },
+                    shape = MaterialTheme.shapes.small
                 ) {
                     Text(stringResource(R.string.save))
                 }
@@ -612,24 +635,25 @@ fun TxdEditorScreen(
 
         FloatingSheet(onDismissRequest = { entryToEditProps = null }) {
             SheetTitle(stringResource(R.string.txd_edit_properties_title))
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(Spacing.m))
 
             OutlinedTextField(
                 value = maskNameInput,
                 onValueChange = { if (it.length <= 31) maskNameInput = it },
                 label = { Text(stringResource(R.string.txd_mask_name_label)) },
                 singleLine = true,
+                shape = MaterialTheme.shapes.small,
                 modifier = Modifier.fillMaxWidth()
             )
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(Spacing.m))
 
             Text(
                 text = stringResource(R.string.txd_filter_mode_label),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(Spacing.xs))
 
             val filterOptions = listOf(
                 1 to stringResource(R.string.txd_filter_nearest),
@@ -647,14 +671,18 @@ fun TxdEditorScreen(
                 ) {
                     RadioButton(
                         selected = filterMode == mode,
-                        onClick = { filterMode = mode }
+                        onClick = { filterMode = mode },
+                        colors = RadioButtonDefaults.colors(
+                            selectedColor = MaterialTheme.colorScheme.secondary,
+                            unselectedColor = MaterialTheme.colorScheme.outline
+                        )
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.width(Spacing.s))
                     Text(text = label, style = MaterialTheme.typography.bodyMedium)
                 }
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(Spacing.m))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -665,7 +693,16 @@ fun TxdEditorScreen(
                     text = stringResource(R.string.txd_wrap_u_label),
                     style = MaterialTheme.typography.bodyMedium
                 )
-                Switch(checked = wrapU, onCheckedChange = { wrapU = it })
+                Switch(
+                    checked = wrapU,
+                    onCheckedChange = { wrapU = it },
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = MaterialTheme.colorScheme.onSecondary,
+                        checkedTrackColor = MaterialTheme.colorScheme.secondary,
+                        uncheckedThumbColor = MaterialTheme.colorScheme.outline,
+                        uncheckedTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest
+                    )
+                )
             }
 
             Row(
@@ -677,19 +714,31 @@ fun TxdEditorScreen(
                     text = stringResource(R.string.txd_wrap_v_label),
                     style = MaterialTheme.typography.bodyMedium
                 )
-                Switch(checked = wrapV, onCheckedChange = { wrapV = it })
+                Switch(
+                    checked = wrapV,
+                    onCheckedChange = { wrapV = it },
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = MaterialTheme.colorScheme.onSecondary,
+                        checkedTrackColor = MaterialTheme.colorScheme.secondary,
+                        uncheckedThumbColor = MaterialTheme.colorScheme.outline,
+                        uncheckedTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest
+                    )
+                )
             }
 
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(Spacing.xl))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End
             ) {
-                TextButton(onClick = { entryToEditProps = null }) {
+                TextButton(
+                    onClick = { entryToEditProps = null },
+                    shape = MaterialTheme.shapes.small
+                ) {
                     Text(stringResource(R.string.cancel))
                 }
-                Spacer(modifier = Modifier.width(8.dp))
+                Spacer(modifier = Modifier.width(Spacing.s))
                 Button(
                     onClick = {
                         val idx = textures.indexOf(target)
@@ -700,7 +749,8 @@ fun TxdEditorScreen(
                             val newFilterFlags = (filterMode and 0xFF) or (uVal shl 8) or (vVal shl 12)
                             onUpdateProperties?.invoke(idx, maskNameInput.trim(), newFilterFlags)
                         }
-                    }
+                    },
+                    shape = MaterialTheme.shapes.small
                 ) {
                     Text(stringResource(R.string.save))
                 }
@@ -732,187 +782,218 @@ fun TxdEditorScreen(
                 Icon(
                     imageVector = Icons.Outlined.CompareArrows,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Spacer(modifier = Modifier.width(8.dp))
-                SheetTitle("Confirm Texture Replace")
+                Spacer(modifier = Modifier.width(Spacing.s))
+                SheetTitle(stringResource(R.string.replace_entry_title, target.name))
             }
-            Spacer(modifier = Modifier.height(8.dp))
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
+            Spacer(modifier = Modifier.height(Spacing.s))
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(Spacing.m)
+            ) {
+                Text(
+                    text = stringResource(R.string.txd_compare_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                Card(
+                    shape = MaterialTheme.shapes.large,
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(
-                        text = "Compare the original texture with the new image before applying:",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-
-                    Card(
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                        modifier = Modifier.fillMaxWidth()
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(Spacing.m),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceEvenly
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceEvenly
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(Spacing.s),
+                            modifier = Modifier.weight(1f)
                         ) {
-                            // Tekstur Asli
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
-                                modifier = Modifier.weight(1f)
+                            Box(
+                                modifier = Modifier
+                                    .size(60.dp)
+                                    .clip(MaterialTheme.shapes.medium)
+                                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                                contentAlignment = Alignment.Center
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(60.dp)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(MaterialTheme.colorScheme.surfaceContainerHighest),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    val bmp = target.bitmap
-                                    if (bmp != null) {
-                                        Image(
-                                            bitmap = bmp.asImageBitmap(),
-                                            contentDescription = target.name,
-                                            modifier = Modifier.fillMaxSize(),
-                                            contentScale = ContentScale.Crop
-                                        )
-                                    } else {
-                                        Icon(
-                                            imageVector = Icons.Outlined.Image,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.secondary
-                                        )
-                                    }
-                                }
-                                Text(
-                                    text = target.name,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontFamily = FontFamily.Monospace,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = target.dimensionsLabel,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-
-                            // Arrow
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Outlined.ArrowForward,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(24.dp)
-                            )
-
-                            // Gambar Baru
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                ReplacementThumbnail(
-                                    path = imgPath,
-                                    modifier = Modifier.size(60.dp)
-                                )
-                                Text(
-                                    text = replacementFile.name,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontFamily = FontFamily.Monospace,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.secondary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = "Gambar Mod",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                    }
-
-                    // Opsi impor (berlaku juga untuk Auto Replace & Tambah Tekstur)
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Checkbox(
-                                checked = importOptions.generateMipmaps,
-                                onCheckedChange = { checked ->
-                                    importOptions = importOptions.copy(generateMipmaps = checked)
-                                }
-                            )
-                            Text(
-                                text = "Buat mipmaps",
-                                style = MaterialTheme.typography.bodyMedium
-                            )
-                        }
-                        if (importOptions.generateMipmaps) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                MipFilter.values().forEach { filter ->
-                                    FilterChip(
-                                        selected = importOptions.mipFilter == filter,
-                                        onClick = { importOptions = importOptions.copy(mipFilter = filter) },
-                                        label = { Text(filter.label, style = MaterialTheme.typography.labelSmall) }
+                                val bmp = target.bitmap
+                                if (bmp != null) {
+                                    Image(
+                                        bitmap = bmp.asImageBitmap(),
+                                        contentDescription = target.name,
+                                        modifier = Modifier.fillMaxSize(),
+                                        contentScale = ContentScale.Crop
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Image,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                             }
+                            Text(
+                                text = target.name,
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = target.dimensionsLabel,
+                                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
-                        Text(
-                            text = "Batasi ukuran maksimum",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Outlined.ArrowForward,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(24.dp)
                         )
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            val sizeChoices = listOf<Int?>(null, 2048, 1024, 512, 256)
-                            sizeChoices.forEach { choice ->
+
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(Spacing.s),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            ReplacementThumbnail(
+                                path = imgPath,
+                                modifier = Modifier.size(60.dp)
+                            )
+                            Text(
+                                text = replacementFile.name,
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = stringResource(R.string.txd_mod_image),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Checkbox(
+                            checked = importOptions.generateMipmaps,
+                            onCheckedChange = { checked ->
+                                importOptions = importOptions.copy(generateMipmaps = checked)
+                            }
+                        )
+                        Text(
+                            text = stringResource(R.string.txd_create_mipmaps),
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    }
+                    if (importOptions.generateMipmaps) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                            MipFilter.values().forEach { filter ->
                                 FilterChip(
-                                    selected = importOptions.maxDimension == choice,
-                                    onClick = { importOptions = importOptions.copy(maxDimension = choice) },
+                                    selected = importOptions.mipFilter == filter,
+                                    onClick = { importOptions = importOptions.copy(mipFilter = filter) },
                                     label = {
                                         Text(
-                                            choice?.toString() ?: "Asli",
+                                            filter.label,
                                             style = MaterialTheme.typography.labelSmall
                                         )
-                                    }
+                                    },
+                                    shape = MaterialTheme.shapes.small,
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                                        labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        selectedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                        selectedLabelColor = MaterialTheme.colorScheme.onSurface
+                                    ),
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (importOptions.mipFilter == filter) {
+                                            MaterialTheme.colorScheme.secondary
+                                        } else {
+                                            MaterialTheme.colorScheme.outlineVariant
+                                        }
+                                    )
                                 )
                             }
                         }
                     }
+                    Text(
+                        text = stringResource(R.string.txd_limit_max_size),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                        val sizeChoices = listOf<Int?>(null, 2048, 1024, 512, 256)
+                        sizeChoices.forEach { choice ->
+                            FilterChip(
+                                selected = importOptions.maxDimension == choice,
+                                onClick = { importOptions = importOptions.copy(maxDimension = choice) },
+                                label = {
+                                    Text(
+                                        choice?.toString() ?: "Asli",
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontFeatureSettings = "tnum"
+                                        )
+                                    )
+                                },
+                                shape = MaterialTheme.shapes.small,
+                                colors = FilterChipDefaults.filterChipColors(
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                                    labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    selectedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onSurface
+                                ),
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (importOptions.maxDimension == choice) {
+                                        MaterialTheme.colorScheme.secondary
+                                    } else {
+                                        MaterialTheme.colorScheme.outlineVariant
+                                    }
+                                )
+                            )
+                        }
+                    }
                 }
-            Spacer(modifier = Modifier.height(16.dp))
+            }
+            Spacer(modifier = Modifier.height(Spacing.l))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TextButton(onClick = { singleReplaceCandidate = null }) {
-                    Text("Cancel")
+                TextButton(
+                    onClick = { singleReplaceCandidate = null },
+                    shape = MaterialTheme.shapes.small
+                ) {
+                    Text(stringResource(R.string.cancel))
                 }
-                Spacer(modifier = Modifier.width(8.dp))
+                Spacer(modifier = Modifier.width(Spacing.s))
                 Button(
                     onClick = {
                         singleReplaceCandidate = null
                         onReplaceTexture(target, imgPath, isShizuku, importOptions)
                     },
-                    shape = CircleShape,
+                    shape = MaterialTheme.shapes.small,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.primary,
                         contentColor = MaterialTheme.colorScheme.onPrimary
                     )
                 ) {
-                    Text("Replace Texture", fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.txd_replace_texture_button))
                 }
             }
         }
@@ -1016,71 +1097,77 @@ fun TxdEditorScreen(
                 Icon(
                     imageVector = Icons.Outlined.AddPhotoAlternate,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Spacer(modifier = Modifier.width(8.dp))
-                SheetTitle("Texture Name Already Exists")
+                Spacer(modifier = Modifier.width(Spacing.s))
+                SheetTitle("Texture name already exists")
             }
-            Spacer(modifier = Modifier.height(8.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        text = "${pendingAddConflicts.size} image names collide with existing textures " +
-                            "(${pendingAddConflicts.take(4).joinToString(", ")}${if (pendingAddConflicts.size > 4) ", …" else ""}). " +
-                            "Pick how to handle the conflicting names:",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    TextureNames.ConflictPolicy.values().forEach { policy ->
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            RadioButton(
-                                selected = addConflictPolicy == policy,
-                                onClick = { addConflictPolicy = policy }
+            Spacer(modifier = Modifier.height(Spacing.s))
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
+                Text(
+                    text = "${pendingAddConflicts.size} image names collide with existing textures " +
+                        "(${pendingAddConflicts.take(4).joinToString(", ")}${if (pendingAddConflicts.size > 4) ", …" else ""}). " +
+                        "Pick how to handle the conflicting names:",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                TextureNames.ConflictPolicy.values().forEach { policy ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        RadioButton(
+                            selected = addConflictPolicy == policy,
+                            onClick = { addConflictPolicy = policy },
+                            colors = RadioButtonDefaults.colors(
+                                selectedColor = MaterialTheme.colorScheme.secondary,
+                                unselectedColor = MaterialTheme.colorScheme.outline
                             )
-                            Column {
-                                Text(
-                                    text = policy.label,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.Medium
-                                )
-                                Text(
-                                    text = if (policy == TextureNames.ConflictPolicy.JUST_ADD) {
-                                        "Tetap ditambahkan, nama diberi akhiran _1, _2, …"
-                                    } else {
-                                        "Replace the old texture with the new image"
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
+                        )
+                        Column {
+                            Text(
+                                text = policy.label,
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                            Text(
+                                text = if (policy == TextureNames.ConflictPolicy.JUST_ADD) {
+                                    "Tetap ditambahkan, nama diberi akhiran _1, _2, …"
+                                } else {
+                                    "Replace the old texture with the new image"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
                 }
-            Spacer(modifier = Modifier.height(16.dp))
+            }
+            Spacer(modifier = Modifier.height(Spacing.l))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TextButton(onClick = { pendingAddImages = null }) {
-                    Text("Cancel")
+                TextButton(
+                    onClick = { pendingAddImages = null },
+                    shape = MaterialTheme.shapes.small
+                ) {
+                    Text(stringResource(R.string.cancel))
                 }
-                Spacer(modifier = Modifier.width(8.dp))
+                Spacer(modifier = Modifier.width(Spacing.s))
                 Button(
                     onClick = {
                         val images = pendingAddImages ?: return@Button
                         pendingAddImages = null
                         onAddTextures(images, addConflictPolicy, importOptions)
                     },
-                    shape = CircleShape,
+                    shape = MaterialTheme.shapes.small,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.primary,
                         contentColor = MaterialTheme.colorScheme.onPrimary
                     )
                 ) {
-                    Text("Impor", fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.txd_import_button))
                 }
             }
         }
@@ -1110,13 +1197,13 @@ fun TxdEditorScreen(
                 Icon(
                     imageVector = Icons.Outlined.FolderZip,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Spacer(modifier = Modifier.width(8.dp))
+                Spacer(modifier = Modifier.width(Spacing.s))
                 SheetTitle(stringResource(R.string.import_from_txd))
             }
-            Spacer(modifier = Modifier.height(8.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Spacer(modifier = Modifier.height(Spacing.s))
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
                 Text(
                     text = "Importing textures from ${File(sourcePath).name}. Choose how to resolve texture name conflicts with the current TXD:",
                     style = MaterialTheme.typography.bodySmall,
@@ -1129,13 +1216,16 @@ fun TxdEditorScreen(
                     ) {
                         RadioButton(
                             selected = importTxdConflictPolicy == policy,
-                            onClick = { importTxdConflictPolicy = policy }
+                            onClick = { importTxdConflictPolicy = policy },
+                            colors = RadioButtonDefaults.colors(
+                                selectedColor = MaterialTheme.colorScheme.secondary,
+                                unselectedColor = MaterialTheme.colorScheme.outline
+                            )
                         )
                         Column {
                             Text(
                                 text = policy.label,
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Medium
+                                style = MaterialTheme.typography.bodyMedium
                             )
                             Text(
                                 text = if (policy == TextureNames.ConflictPolicy.JUST_ADD) {
@@ -1150,29 +1240,32 @@ fun TxdEditorScreen(
                     }
                 }
             }
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(Spacing.l))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TextButton(onClick = { pendingImportTxdSource = null }) {
-                    Text("Cancel")
+                TextButton(
+                    onClick = { pendingImportTxdSource = null },
+                    shape = MaterialTheme.shapes.small
+                ) {
+                    Text(stringResource(R.string.cancel))
                 }
-                Spacer(modifier = Modifier.width(8.dp))
+                Spacer(modifier = Modifier.width(Spacing.s))
                 Button(
                     onClick = {
                         val src = pendingImportTxdSource ?: return@Button
                         pendingImportTxdSource = null
                         onImportFromTxd(src.first, src.second, importTxdConflictPolicy)
                     },
-                    shape = CircleShape,
+                    shape = MaterialTheme.shapes.small,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.primary,
                         contentColor = MaterialTheme.colorScheme.onPrimary
                     )
                 ) {
-                    Text("Impor", fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.txd_import_button))
                 }
             }
         }

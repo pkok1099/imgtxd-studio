@@ -1,0 +1,21 @@
+# imgtxd hot-path baseline (synthetic, no GTA data — safe for any machine).
+#
+# Regenerate: cargo run --release --example bench_hotpaths > rust-core/bench/hotpaths-baseline.tsv
+# Check:      cargo run --release --example bench_hotpaths -- --check rust-core/bench/hotpaths-baseline.tsv
+#
+# Conditions: release profile (lto, codegen-units=1); AMD EPYC 9D64 VM, 4 vCPUs,
+# 7.7 GB RAM; temp dir on btrfs; warm page cache; best-of-N per phase; median of
+# 3 harness runs on 2026-12-01. Absolute ms is machine-specific — run --check on
+# a same-class machine; the 1.5x default tolerance is loose for noisy shared VMs.
+#
+# phase	ms
+img_open	0.300
+img_extract_reopen	203.3
+img_extract_one_open	41.4
+img_extract_many	28.3
+txd_list	2.63
+txd_decode_one	0.34
+txd_thumb128	0.34
+texdb_describe	4.60
+texdb_load	1.82
+texdb_decode_one	0.07

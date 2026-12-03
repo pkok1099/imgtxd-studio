@@ -311,6 +311,41 @@ pub extern "system" fn Java_com_onlasdan_studio_core_NativeCore_nativeTexdbTextu
     }
 }
 
+/// Decodes one cache texture reduced to fit `max_dim`:
+/// [width, height, ARGB pixels...]; null on failure.
+#[no_mangle]
+pub extern "system" fn Java_com_onlasdan_studio_core_NativeCore_nativeTexdbTextureThumb(
+    mut env: JNIEnv,
+    _class: JClass,
+    dir: JString,
+    index: jint,
+    max_dim: jint,
+) -> jintArray {
+    let dir_path = jstring_to_string(&mut env, &dir);
+    let cache_name = std::path::Path::new(&dir_path)
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    if index < 0 || max_dim <= 0 {
+        return std::ptr::null_mut();
+    }
+    match texdb::decode_pixels_at_thumb(
+        std::path::Path::new(&dir_path),
+        &cache_name,
+        index as usize,
+        max_dim as usize,
+    ) {
+        Some((w, h, _enc, pixels)) => {
+            let mut out = Vec::with_capacity(2 + pixels.len());
+            out.push(w as u32);
+            out.push(h as u32);
+            out.extend_from_slice(&pixels);
+            vec_to_int_array(&mut env, &out)
+        }
+        None => std::ptr::null_mut(),
+    }
+}
+
 /// Compares a DFF model's texture names against the cache manifest.
 /// Returns "OK\n<missing names, one per line>" or "ERROR ..".
 #[no_mangle]
@@ -526,7 +561,7 @@ pub extern "system" fn Java_com_onlasdan_studio_core_NativeCore_nativeImgVerify(
         .unwrap_or(std::ptr::null_mut())
 }
 
-/// Whole-game texture audit over a game files/ folder. "OK\n<report>".
+/// Whole-game texture audit over a GTA files/ folder. "OK\n<report>".
 #[no_mangle]
 pub extern "system" fn Java_com_onlasdan_studio_core_NativeCore_nativeGameAudit(
     mut env: JNIEnv,
@@ -695,6 +730,47 @@ pub extern "system" fn Java_com_onlasdan_studio_core_NativeCore_nativeImgExtract
             .extract(&entry, std::path::Path::new(&dest_str))
             .map_err(|e| e.to_string())?;
         Ok(format!("terekstrak {name}"))
+    })();
+    report_string(&mut env, result)
+}
+
+/// Extracts many `(index, destination)` pairs with one archive open.
+#[no_mangle]
+pub extern "system" fn Java_com_onlasdan_studio_core_NativeCore_nativeImgExtractMany(
+    mut env: JNIEnv,
+    _class: JClass,
+    path: JString,
+    dir: JString,
+    indices: JIntArray,
+    dests: JObjectArray,
+) -> jstring {
+    let path_str = jstring_to_string(&mut env, &path);
+    let dir_opt = opt_jstring_to_string(&mut env, &dir);
+    let result = (|| -> Result<String, String> {
+        let values = int_array_to_vec(&mut env, &indices)
+            .ok_or_else(|| "array indeks tidak valid".to_string())?;
+        let count = env
+            .get_array_length(&dests)
+            .map_err(|_| "array tujuan tidak valid".to_string())?;
+        if count != values.len() as i32 {
+            return Err(format!(
+                "jumlah indeks dan tujuan berbeda ({} vs {count})",
+                values.len()
+            ));
+        }
+        let archive = img_open_archive(&path_str, &dir_opt)?;
+        let mut jobs = Vec::with_capacity(values.len());
+        for (i, &v) in values.iter().enumerate() {
+            let obj = env
+                .get_object_array_element(&dests, i as i32)
+                .map_err(|_| format!("tujuan {i} tidak valid"))?;
+            let js = JString::from(obj);
+            let dest = jstring_to_string(&mut env, &js);
+            let _ = env.delete_local_ref(js);
+            jobs.push((v as usize, std::path::PathBuf::from(dest)));
+        }
+        let n = archive.extract_many(&jobs).map_err(|e| e.to_string())?;
+        Ok(format!("terekstrak {n} entri"))
     })();
     report_string(&mut env, result)
 }
@@ -917,7 +993,9 @@ pub extern "system" fn Java_com_onlasdan_studio_core_NativeCore_nativeTxdList(
     path: JString,
 ) -> jobjectArray {
     let path_str = jstring_to_string(&mut env, &path);
-    let items = match txd::parse_file_lenient(std::path::Path::new(&path_str)) {
+    // Header-only listing: the list shows names and dimensions, so copying
+    // every pixel payload (what parse_file_lenient does) is pure overhead.
+    let items = match txd::parse_file_list(std::path::Path::new(&path_str)) {
         Ok(txd_file) => txd::list_lines(&txd_file),
         Err(e) => vec![format!("ERROR\t{e}")],
     };
@@ -950,6 +1028,44 @@ pub extern "system" fn Java_com_onlasdan_studio_core_NativeCore_nativeTxdTexture
     })();
     match pixels {
         Some(px) => vec_to_int_array(&mut env, &px),
+        None => std::ptr::null_mut(),
+    }
+}
+
+/// Thumbnail decode of one TXD texture: [width, height, ARGB pixels...],
+/// reduced inside native code to fit `maxDim`. Null on failure.
+#[no_mangle]
+pub extern "system" fn Java_com_onlasdan_studio_core_NativeCore_nativeTxdTextureThumb(
+    mut env: JNIEnv,
+    _class: JClass,
+    path: JString,
+    index: jint,
+    max_dim: jint,
+) -> jintArray {
+    let path_str = jstring_to_string(&mut env, &path);
+    let result = (|| -> Option<(usize, usize, Vec<u32>)> {
+        if index < 0 || max_dim <= 0 {
+            return None;
+        }
+        let max = max_dim as usize;
+        let path = std::path::Path::new(&path_str);
+        if let Some(t) = txd::decode_entry_pixels_at_thumb(path, index as usize, max) {
+            return Some(t);
+        }
+        let txd_file = txd::parse_file_lenient(path).ok()?;
+        let entry = txd_file.textures.get(index as usize)?;
+        let px = txd::decode_pixels(entry)?;
+        let (w, h, small) = crate::mipmap::reduce_owned_to_fit(px, entry.width, entry.height, max);
+        Some((w, h, small))
+    })();
+    match result {
+        Some((w, h, px)) => {
+            let mut out = Vec::with_capacity(2 + px.len());
+            out.push(w as u32);
+            out.push(h as u32);
+            out.extend_from_slice(&px);
+            vec_to_int_array(&mut env, &out)
+        }
         None => std::ptr::null_mut(),
     }
 }
@@ -1082,12 +1198,8 @@ pub extern "system" fn Java_com_onlasdan_studio_core_NativeCore_nativeTxdRenameT
 ) -> jstring {
     let path_str = jstring_to_string(&mut env, &path);
     let name_str = jstring_to_string(&mut env, &new_name);
-    let result = txd::rename_in_file(
-        std::path::Path::new(&path_str),
-        index as usize,
-        &name_str,
-    )
-    .map(|_| "renamed".to_string());
+    let result = txd::rename_in_file(std::path::Path::new(&path_str), index as usize, &name_str)
+        .map(|_| "renamed".to_string());
     report_string(&mut env, result)
 }
 
@@ -1265,7 +1377,7 @@ pub extern "system" fn Java_com_onlasdan_studio_core_NativeCore_nativeTexdbExtra
     report_string(&mut env, result)
 }
 
-/// Regenerates the `.idx` next to a SA `.osw` audio archive.
+/// Regenerates the `.idx` next to a GTA SA `.osw` audio archive.
 #[no_mangle]
 pub extern "system" fn Java_com_onlasdan_studio_core_NativeCore_nativeAudioFixOsw(
     mut env: JNIEnv,

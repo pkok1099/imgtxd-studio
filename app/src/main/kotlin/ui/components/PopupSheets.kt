@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -32,26 +31,25 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.dp
 import com.onlasdan.studio.R
 import com.onlasdan.studio.ui.FloatingSheet
+import com.onlasdan.studio.ui.theme.Spacing
 
 /**
  * Popup kit (user rule 2026-10-23): every popup in the app is a floating
- * bottom sheet in the app theme — no AlertDialog / DropdownMenu anywhere.
- * All pieces build on [FloatingSheet] so the look stays identical.
+ * bottom sheet in the app theme, never an AlertDialog or DropdownMenu.
+ * All pieces build on [FloatingSheet] so the chrome stays identical.
  */
 
 @Composable
 fun SheetTitle(text: String) {
     Text(
         text = text,
-        fontFamily = FontFamily.Serif,
-        fontWeight = FontWeight.Bold,
-        style = MaterialTheme.typography.titleLarge
+        style = MaterialTheme.typography.titleLarge,
+        color = MaterialTheme.colorScheme.onSurface
     )
 }
 
@@ -68,13 +66,13 @@ fun ConfirmSheet(
 ) {
     FloatingSheet(onDismissRequest = onDismissRequest) {
         SheetTitle(title)
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(Spacing.s))
         Text(
             text = message,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        Spacer(modifier = Modifier.height(20.dp))
+        Spacer(modifier = Modifier.height(Spacing.xl))
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.End,
@@ -82,11 +80,11 @@ fun ConfirmSheet(
         ) {
             if (dismissLabel != null) {
                 TextButton(onClick = onDismissRequest) { Text(dismissLabel) }
-                Spacer(modifier = Modifier.width(8.dp))
+                Spacer(modifier = Modifier.width(Spacing.s))
             }
             Button(
                 onClick = onConfirm,
-                shape = CircleShape,
+                shape = MaterialTheme.shapes.small,
                 colors = if (danger) {
                     ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.error,
@@ -99,7 +97,7 @@ fun ConfirmSheet(
                     )
                 }
             ) {
-                Text(confirmLabel, fontWeight = FontWeight.SemiBold)
+                Text(confirmLabel)
             }
         }
     }
@@ -116,7 +114,7 @@ fun MessageSheet(
 ) {
     FloatingSheet(onDismissRequest = onDismissRequest) {
         SheetTitle(title)
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(Spacing.s))
         Box(
             modifier = Modifier
                 .heightIn(max = 440.dp)
@@ -129,17 +127,17 @@ fun MessageSheet(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(Spacing.l))
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             Button(
                 onClick = onDismissRequest,
-                shape = CircleShape,
+                shape = MaterialTheme.shapes.small,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary
                 )
             ) {
-                Text(closeLabel, fontWeight = FontWeight.SemiBold)
+                Text(closeLabel)
             }
         }
     }
@@ -162,7 +160,7 @@ fun ChoiceSheet(
     FloatingSheet(onDismissRequest = onDismissRequest) {
         if (title != null) {
             SheetTitle(title)
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(Spacing.xs))
         }
         Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
             choices.forEach { choice ->
@@ -173,7 +171,7 @@ fun ChoiceSheet(
                             choice.onClick()
                             onDismissRequest()
                         }
-                        .padding(vertical = 12.dp)
+                        .padding(vertical = Spacing.m)
                 ) {
                     Text(
                         text = choice.label,
@@ -232,22 +230,23 @@ fun SearchableChoiceSheet(
     FloatingSheet(onDismissRequest = onDismissRequest) {
         if (title != null) {
             SheetTitle(title)
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(Spacing.xs))
         }
         OutlinedTextField(
             value = query,
             onValueChange = { query = it },
             singleLine = true,
             label = { Text(searchLabel) },
+            shape = MaterialTheme.shapes.small,
             modifier = Modifier.fillMaxWidth()
         )
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(Spacing.s))
         if (filtered.isEmpty()) {
             Text(
                 text = emptyText,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(vertical = 16.dp)
+                modifier = Modifier.padding(vertical = Spacing.l)
             )
         } else {
             LazyColumn(modifier = Modifier.heightIn(max = 420.dp)) {
@@ -259,7 +258,7 @@ fun SearchableChoiceSheet(
                                 choice.onClick()
                                 onDismissRequest()
                             }
-                            .padding(vertical = 12.dp)
+                            .padding(vertical = Spacing.m)
                     ) {
                         Text(
                             text = choice.label,
@@ -297,32 +296,33 @@ fun InputSheet(
     var value by remember(title, initial) { mutableStateOf(initial) }
     FloatingSheet(onDismissRequest = onDismissRequest) {
         SheetTitle(title)
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(Spacing.m))
         OutlinedTextField(
             value = value,
             onValueChange = { value = it },
             singleLine = true,
             label = { Text(label) },
+            shape = MaterialTheme.shapes.small,
             modifier = Modifier.fillMaxWidth()
         )
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(Spacing.l))
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.End,
             verticalAlignment = Alignment.CenterVertically
         ) {
             TextButton(onClick = onDismissRequest) { Text(stringResource(R.string.cancel)) }
-            Spacer(modifier = Modifier.width(8.dp))
+            Spacer(modifier = Modifier.width(Spacing.s))
             Button(
                 onClick = { onConfirm(value.trim()) },
                 enabled = value.isNotBlank(),
-                shape = CircleShape,
+                shape = MaterialTheme.shapes.small,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary
                 )
             ) {
-                Text(confirmLabel, fontWeight = FontWeight.SemiBold)
+                Text(confirmLabel)
             }
         }
     }
@@ -337,13 +337,16 @@ fun BusySheet(text: String) {
     )
     FloatingSheet(onDismissRequest = { }, sheetState = sheetState) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            CircularProgressIndicator()
-            Spacer(modifier = Modifier.width(16.dp))
+            CircularProgressIndicator(
+                color = MaterialTheme.colorScheme.primary,
+                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
+            )
+            Spacer(modifier = Modifier.width(Spacing.l))
             Column {
                 Text(
                     text = stringResource(R.string.processing_title),
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold
+                    color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
                     text = text,
@@ -352,6 +355,6 @@ fun BusySheet(text: String) {
                 )
             }
         }
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(Spacing.s))
     }
 }

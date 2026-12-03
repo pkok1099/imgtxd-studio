@@ -1,14 +1,10 @@
 package com.onlasdan.studio.ui.components
 
 import android.app.Activity
-import android.os.SystemClock
 import android.view.WindowManager
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Nightlight
@@ -20,15 +16,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.onlasdan.studio.R
 import com.onlasdan.studio.process.AppProcess
-import com.onlasdan.studio.ui.theme.PrimaryPink
+import com.onlasdan.studio.ui.theme.ArchiveMono
+import com.onlasdan.studio.ui.theme.Spacing
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -86,7 +80,7 @@ fun DeskModeDialog(
                 .fillMaxSize()
                 .background(Color.Black)
                 .systemBarsPadding()
-                .padding(24.dp)
+                .padding(Spacing.xxl)
         ) {
             // Tombol keluar di sudut kanan atas
             IconButton(
@@ -109,32 +103,35 @@ fun DeskModeDialog(
                     .align(Alignment.Center)
                     .fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                verticalArrangement = Arrangement.spacedBy(Spacing.l)
             ) {
                 Icon(
                     imageVector = Icons.Outlined.Nightlight,
                     contentDescription = null,
-                    tint = PrimaryPink.copy(alpha = 0.7f),
+                    tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
                     modifier = Modifier.size(36.dp)
                 )
 
                 Text(
                     text = currentTime,
-                    fontSize = 48.sp,
-                    fontFamily = FontFamily.Serif,
-                    fontWeight = FontWeight.Light,
+                    style = MaterialTheme.typography.displayLarge.copy(
+                        fontFamily = ArchiveMono,
+                        fontFeatureSettings = "tnum"
+                    ),
                     color = Color.White.copy(alpha = 0.4f)
                 )
 
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(Spacing.s))
 
                 if (activeProcess != null) {
                     val percentInt = (activeProcess.progress * 100).toInt()
                     Text(
                         text = "$percentInt%",
-                        fontSize = 32.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = PrimaryPink
+                        style = MaterialTheme.typography.displaySmall.copy(
+                            fontFamily = ArchiveMono,
+                            fontFeatureSettings = "tnum"
+                        ),
+                        color = MaterialTheme.colorScheme.primary
                     )
 
                     LinearProgressIndicator(
@@ -142,13 +139,13 @@ fun DeskModeDialog(
                         modifier = Modifier
                             .fillMaxWidth(0.6f)
                             .height(4.dp),
-                        color = PrimaryPink,
+                        color = MaterialTheme.colorScheme.primary,
                         trackColor = Color.White.copy(alpha = 0.1f)
                     )
 
                     Text(
                         text = activeProcess.message ?: stringResource(R.string.desk_mode_processing_default),
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.labelMedium,
                         color = Color.White.copy(alpha = 0.5f),
                         maxLines = 1
                     )
@@ -156,23 +153,23 @@ fun DeskModeDialog(
                     if (activeProcess.total > 0) {
                         Text(
                             text = stringResource(R.string.desk_mode_items_progress, activeProcess.current, activeProcess.total),
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                             color = Color.White.copy(alpha = 0.35f)
                         )
                     }
                 } else {
                     Text(
                         text = stringResource(R.string.desk_mode_no_process),
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.labelMedium,
                         color = Color.White.copy(alpha = 0.4f)
                     )
                 }
 
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(Spacing.l))
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.s)
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.Shield,
@@ -191,7 +188,7 @@ fun DeskModeDialog(
             // Tombol keluar di bawah
             Button(
                 onClick = onDismissRequest,
-                shape = CircleShape,
+                shape = MaterialTheme.shapes.small,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = Color.White.copy(alpha = 0.12f),
                     contentColor = Color.White.copy(alpha = 0.8f)
@@ -199,7 +196,7 @@ fun DeskModeDialog(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth(0.7f)
-                    .height(44.dp)
+                    .height(48.dp)
             ) {
                 Text(
                     text = stringResource(R.string.desk_mode_back_to_normal),

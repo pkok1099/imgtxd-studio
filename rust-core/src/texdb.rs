@@ -1,7 +1,7 @@
-//! mobile texture database (texdb) — `.txt` manifest + `.toc` offsets +
+//! GTA mobile texture database (texdb) — `.txt` manifest + `.toc` offsets +
 //! `.dat` listings, with the RLE payload codec.
 //!
-//! Format reverse-engineered from the the community modding wiki ("Mobile textures (SA/VC)")
+//! Format reverse-engineered from the GTAMods Wiki ("Mobile textures (SA/VC)")
 //! and verified against real game caches on 2026-10-23 (see
 //! `~/workspace/txd-tool-rea/FORMAT-TEXDB.md`):
 //! - Listing (16 bytes): u16 name hash, u16 encoding (GL enum), u16 width,
@@ -465,33 +465,56 @@ impl Listing {
 /// `"affiliate=crazy paving"` — whitespace splitting truncates such a
 /// target to "crazy" and the affiliate then never resolves (bug found
 /// 2026-10-23; the old `split_whitespace` parser did exactly that).
-fn quote_tokens(rest: &str) -> Vec<String> {
-    let b = rest.as_bytes();
-    let mut out = Vec::new();
-    let mut i = 0usize;
-    while i < b.len() {
-        while i < b.len() && (b[i] as char).is_whitespace() {
-            i += 1;
+/// Walks the quote-aware tokens of `rest` and calls `f` with each token
+/// **borrowed** from the manifest text. This is the allocation-free core of
+/// both `quote_tokens` and `parse_manifest`: parsing a 12k-entry manifest
+/// used to allocate a `Vec<String>` plus one `String` per token before it
+/// even started building `props`.
+fn for_each_token(rest: &str, mut f: impl FnMut(&str)) {
+    // Walk chars, never raw bytes: slicing `rest` at a byte offset that lands
+    // on a UTF-8 continuation byte panics (`is_char_boundary`), and a manifest
+    // is untrusted text. Whitespace classification is char-based too, so a
+    // multi-byte whitespace character (e.g. U+00A0) splits cleanly instead of
+    // being mistaken for a Latin-1 byte inside a character.
+    let mut iter = rest.char_indices().peekable();
+    loop {
+        while let Some(&(_, c)) = iter.peek() {
+            if c.is_whitespace() {
+                iter.next();
+            } else {
+                break;
+            }
         }
-        if i >= b.len() {
+        let Some(&(start, first)) = iter.peek() else {
             break;
-        }
-        if b[i] == b'"' {
-            let start = i + 1;
-            let mut j = start;
-            while j < b.len() && b[j] != b'"' {
-                j += 1;
+        };
+        if first == '"' {
+            iter.next(); // opening quote is one ASCII byte
+            let content_start = start + 1;
+            let mut content_end = rest.len();
+            for (i, c) in iter.by_ref() {
+                if c == '"' {
+                    content_end = i;
+                    break;
+                }
             }
-            out.push(rest[start..j].to_string());
-            i = (j + 1).min(b.len());
+            f(&rest[content_start..content_end]);
         } else {
-            let start = i;
-            while i < b.len() && !(b[i] as char).is_whitespace() {
-                i += 1;
+            let mut end = rest.len();
+            for (i, c) in iter.by_ref() {
+                if c.is_whitespace() {
+                    end = i;
+                    break;
+                }
             }
-            out.push(rest[start..i].to_string());
+            f(&rest[start..end]);
         }
     }
+}
+
+fn quote_tokens(rest: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    for_each_token(rest, |t| out.push(t.to_string()));
     out
 }
 
@@ -508,7 +531,7 @@ fn parse_manifest(text: &str) -> Vec<ManifestEntry> {
         let name = line[1..1 + end].to_string();
         let rest = &line[1 + end + 1..];
         let mut props = Vec::new();
-        for token in quote_tokens(rest) {
+        for_each_token(rest, |token| {
             if let Some((k, v)) = token.split_once('=') {
                 // Real caches write affiliates as a quoted token:
                 //   "name" "affiliate=target"   (key arrives with a quote)
@@ -517,7 +540,7 @@ fn parse_manifest(text: &str) -> Vec<ManifestEntry> {
                     v.trim_matches('"').to_string(),
                 ));
             }
-        }
+        });
         let get = |key: &str| {
             props
                 .iter()
@@ -543,6 +566,22 @@ fn parse_manifest(text: &str) -> Vec<ManifestEntry> {
 
 /// Affiliate lines carry no dimensions in real manifests; inherit them
 /// from the target texture so UIs can show real sizes.
+/// Lowercased-name -> manifest index for real (non-affiliate) textures.
+/// Affiliate resolution used to scan the whole manifest with
+/// `eq_ignore_ascii_case` for every alias (`describe_cache`, `span_for`):
+/// on a shipped GTA SA cache that is 2285 aliases × 12 445 entries ≈ 28 M
+/// string comparisons per call. The first occurrence wins, matching
+/// `iter().position()`.
+fn real_name_index(manifest: &[ManifestEntry]) -> std::collections::HashMap<String, usize> {
+    let mut idx = std::collections::HashMap::with_capacity(manifest.len());
+    for (i, e) in manifest.iter().enumerate() {
+        if e.affiliate.is_none() {
+            idx.entry(e.name.to_lowercase()).or_insert(i);
+        }
+    }
+    idx
+}
+
 fn inherit_affiliate_dims(manifest: &mut [ManifestEntry]) {
     let dims: std::collections::HashMap<String, (usize, usize)> = manifest
         .iter()
@@ -595,8 +634,19 @@ impl TexdbCache {
         variants.sort();
         let mut last_err = None;
         for variant in variants {
-            match Self::load_variant(dir, cache_name, &variant, &manifest, &text) {
-                Ok(cache) => return Ok(cache),
+            // `manifest`/`text` stay owned here and are moved into the cache
+            // only once a variant validates — the previous code deep-cloned
+            // both (12k entries' worth of Strings) on every load.
+            match Self::load_variant(dir, cache_name, &variant, &manifest) {
+                Ok((listings, dat)) => {
+                    return Ok(Self {
+                        manifest,
+                        raw_txt: text,
+                        listings,
+                        variant,
+                        dat,
+                    })
+                }
                 Err(e) => last_err = Some(e),
             }
         }
@@ -610,8 +660,7 @@ impl TexdbCache {
         cache_name: &str,
         variant: &str,
         manifest: &[ManifestEntry],
-        raw_txt: &str,
-    ) -> std::io::Result<Self> {
+    ) -> std::io::Result<(Vec<Option<Listing>>, Vec<u8>)> {
         let dat = std::fs::read(dir.join(format!("{cache_name}.{variant}.dat")))?;
         let toc_bytes = std::fs::read(dir.join(format!("{cache_name}.{variant}.toc")))?;
         if toc_bytes.len() < 4 || (toc_bytes.len() - 4) / 4 < manifest.len() {
@@ -627,12 +676,10 @@ impl TexdbCache {
                 "toc/dat size mismatch",
             ));
         }
-        let offsets: Vec<i64> = (0..manifest.len())
-            .map(|i| i32::from_le_bytes(toc_bytes[4 + i * 4..8 + i * 4].try_into().unwrap()) as i64)
-            .collect();
         let mut listings: Vec<Option<Listing>> = Vec::with_capacity(manifest.len());
         for (i, entry) in manifest.iter().enumerate() {
-            let off = offsets[i];
+            let off =
+                i32::from_le_bytes(toc_bytes[4 + i * 4..8 + i * 4].try_into().unwrap()) as i64;
             if off < 0 {
                 listings.push(None);
                 continue;
@@ -691,13 +738,7 @@ impl TexdbCache {
                 span_end: end,
             }));
         }
-        Ok(Self {
-            raw_txt: raw_txt.to_string(),
-            manifest: manifest.to_vec(),
-            listings,
-            variant: variant.to_string(),
-            dat,
-        })
+        Ok((listings, dat))
     }
 
     /// The listing's raw bytes inside the .dat file (for cache rebuilds that
@@ -899,10 +940,21 @@ struct ManifestTex<'a> {
     sibling: bool,
 }
 
+/// The manifest is a line-oriented, quote-delimited format with no escape
+/// syntax, so a TXD-derived name containing a quote or a line break would
+/// split or truncate the record. `rename_texture`/`add_alias` already reject
+/// quotes; this is the import-side equivalent: map `"` and control characters
+/// (CR/LF/NUL/tab/…) to `_` so one slot always stays one physical line.
+fn sanitize_manifest_name(name: &str) -> String {
+    name.chars()
+        .map(|c| if c == '"' || c.is_control() { '_' } else { c })
+        .collect()
+}
+
 fn import_manifest_line(t: &ManifestTex<'_>) -> String {
     format!(
         "\"{}\" width={} height={} png={:08x} img={:08x}{}{}{}{}streammode=1",
-        t.name,
+        sanitize_manifest_name(t.name),
         t.width,
         t.height,
         t.png_crc,
@@ -1089,6 +1141,20 @@ fn apply_write(
     Ok((old_cache, new_cache))
 }
 
+/// Reads and parses a cache manifest without touching its `.dat` payload.
+/// Callers that only need names/aliases/dimensions (the game-folder audit)
+/// used to call `TexdbCache::load`, reading a 185 MB `.dat` per cache just
+/// to enumerate manifest lines.
+pub fn load_manifest(
+    dir: &std::path::Path,
+    cache_name: &str,
+) -> std::io::Result<Vec<ManifestEntry>> {
+    let text = std::fs::read_to_string(dir.join(format!("{cache_name}.txt")))?;
+    let mut manifest = parse_manifest(&text);
+    inherit_affiliate_dims(&mut manifest);
+    Ok(manifest)
+}
+
 /// Metadata-only view of one variant family: listing headers read via
 /// seeks (no whole-.dat load). Enough for the incremental sync to keep
 /// unchanged entries at their existing offsets. `None` mirrors
@@ -1098,13 +1164,35 @@ struct VariantMeta {
     dat_len: usize,
 }
 
+/// Reads 16 listing-header bytes at `off`. pread (`read_exact_at`) instead
+/// of seek+read halves the syscalls of the metadata walk (one per entry
+/// instead of two) and leaves the file cursor untouched, which matters for
+/// `describe_cache`'s ~10 000 scattered header reads.
+fn read_at_into(f: &std::fs::File, off: u64, buf: &mut [u8]) -> std::io::Result<()> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::FileExt;
+        f.read_exact_at(buf, off)
+    }
+    #[cfg(not(unix))]
+    {
+        use std::io::{Read, Seek, SeekFrom};
+        let mut f = f.try_clone()?;
+        f.seek(SeekFrom::Start(off))?;
+        f.read_exact(buf)
+    }
+}
+
+fn read_header_at(f: &std::fs::File, off: u64, h: &mut [u8; 16]) -> std::io::Result<()> {
+    read_at_into(f, off, h)
+}
+
 fn load_variant_meta(
     dir: &std::path::Path,
     cache_name: &str,
     variant: &str,
     manifest: &[ManifestEntry],
 ) -> Option<VariantMeta> {
-    use std::io::{Read, Seek, SeekFrom};
     let toc_bytes = std::fs::read(dir.join(format!("{cache_name}.{variant}.toc"))).ok()?;
     if toc_bytes.len() < 4 || (toc_bytes.len() - 4) / 4 < manifest.len() {
         return None;
@@ -1114,51 +1202,97 @@ fn load_variant_meta(
     if u32::from_le_bytes(toc_bytes[0..4].try_into().ok()?) as usize != dat_len {
         return None;
     }
-    let mut f = std::fs::File::open(&dat_path).ok()?;
-    let mut listings = Vec::with_capacity(manifest.len());
-    for (i, entry) in manifest.iter().enumerate() {
-        let off = i32::from_le_bytes(toc_bytes[4 + i * 4..8 + i * 4].try_into().ok()?) as i64;
-        if off < 0 {
-            listings.push(None);
-            continue;
-        }
-        let start = off as usize;
-        if start + 16 > dat_len {
+    let f = std::fs::File::open(&dat_path).ok()?;
+    let n = manifest.len();
+    let mut listings: Vec<Option<Listing>> = vec![None; n];
+    if n > 0 {
+        // Each manifest slot is one scattered 16-byte pread plus a name
+        // hash/validate, independent per index and thread-safe on one shared
+        // `&File` (pread takes `&self`). Band the slots across cores; a band
+        // that trips any check sets `failed`, and the caller then rejects the
+        // whole variant just as the serial walk did.
+        let failed = std::sync::atomic::AtomicBool::new(false);
+        let workers = std::thread::available_parallelism()
+            .map(|p| p.get())
+            .unwrap_or(1)
+            .clamp(1, 8)
+            .min(n);
+        let chunk = n.div_ceil(workers);
+        std::thread::scope(|s| {
+            for (band, out) in listings.chunks_mut(chunk).enumerate() {
+                let start_idx = band * chunk;
+                let toc = &toc_bytes;
+                let f = &f;
+                let failed = &failed;
+                s.spawn(move || {
+                    for (j, slot) in out.iter_mut().enumerate() {
+                        use std::sync::atomic::Ordering;
+                        if failed.load(Ordering::Relaxed) {
+                            return;
+                        }
+                        let i = start_idx + j;
+                        let off = match toc
+                            .get(4 + i * 4..8 + i * 4)
+                            .and_then(|b| <[u8; 4]>::try_from(b).ok())
+                        {
+                            Some(b) => i32::from_le_bytes(b) as i64,
+                            None => {
+                                failed.store(true, Ordering::Relaxed);
+                                return;
+                            }
+                        };
+                        if off < 0 {
+                            continue;
+                        }
+                        let start = off as usize;
+                        if start + 16 > dat_len {
+                            failed.store(true, Ordering::Relaxed);
+                            return;
+                        }
+                        let mut h = [0u8; 16];
+                        if read_header_at(f, off as u64, &mut h).is_err() {
+                            failed.store(true, Ordering::Relaxed);
+                            return;
+                        }
+                        let hash = u16::from_le_bytes([h[0], h[1]]);
+                        if hash != hash_name(&manifest[i].name) {
+                            failed.store(true, Ordering::Relaxed);
+                            return;
+                        }
+                        let encoding_raw = u16::from_le_bytes([h[2], h[3]]);
+                        let hm = u16::from_le_bytes([h[6], h[7]]);
+                        let compressed_size = u32::from_le_bytes([h[8], h[9], h[10], h[11]]);
+                        let span_end = start + compressed_size as usize + 12;
+                        if span_end > dat_len || span_end < start + 16 {
+                            failed.store(true, Ordering::Relaxed);
+                            return;
+                        }
+                        let width = u16::from_le_bytes([h[4], h[5]]) as usize;
+                        let height = (hm & 0x7FFF) as usize;
+                        // Dimension cap (see MAX_TEXDB_DIM) — same rationale
+                        // as load_variant: degrade to "no data" for this entry.
+                        if width > MAX_TEXDB_DIM || height > MAX_TEXDB_DIM {
+                            continue;
+                        }
+                        *slot = Some(Listing {
+                            hash,
+                            encoding: TexEncoding::from_u16(encoding_raw),
+                            encoding_raw,
+                            width,
+                            height,
+                            full_chain: hm & 0x8000 != 0,
+                            compressed_size,
+                            rle_indicator: u32::from_le_bytes([h[12], h[13], h[14], h[15]]),
+                            span_start: start,
+                            span_end,
+                        });
+                    }
+                });
+            }
+        });
+        if failed.load(std::sync::atomic::Ordering::Relaxed) {
             return None;
         }
-        f.seek(SeekFrom::Start(off as u64)).ok()?;
-        let mut h = [0u8; 16];
-        f.read_exact(&mut h).ok()?;
-        let hash = u16::from_le_bytes(h[0..2].try_into().ok()?);
-        if hash != hash_name(&entry.name) {
-            return None;
-        }
-        let encoding_raw = u16::from_le_bytes(h[2..4].try_into().ok()?);
-        let hm = u16::from_le_bytes(h[6..8].try_into().ok()?);
-        let compressed_size = u32::from_le_bytes(h[8..12].try_into().ok()?);
-        let span_end = start + compressed_size as usize + 12;
-        if span_end > dat_len || span_end < start + 16 {
-            return None;
-        }
-        let width = u16::from_le_bytes(h[4..6].try_into().ok()?) as usize;
-        let height = (hm & 0x7FFF) as usize;
-        // Dimension cap (see MAX_TEXDB_DIM) — same rationale as load_variant.
-        if width > MAX_TEXDB_DIM || height > MAX_TEXDB_DIM {
-            listings.push(None);
-            continue;
-        }
-        listings.push(Some(Listing {
-            hash,
-            encoding: TexEncoding::from_u16(encoding_raw),
-            encoding_raw,
-            width,
-            height,
-            full_chain: hm & 0x8000 != 0,
-            compressed_size,
-            rle_indicator: u32::from_le_bytes(h[12..16].try_into().ok()?),
-            span_start: start,
-            span_end,
-        }));
     }
     Some(VariantMeta { listings, dat_len })
 }
@@ -1533,36 +1667,12 @@ pub fn decode_pixels_at(
     cache_name: &str,
     index: usize,
 ) -> Option<(usize, usize, u16, Vec<u32>)> {
-    use std::io::{Read, Seek, SeekFrom};
-    let text = std::fs::read_to_string(dir.join(format!("{cache_name}.txt"))).ok()?;
-    // Targeted manifest scan instead of a full parse: this helper is the
-    // per-texture view path, and a 12k-entry manifest costs ~10 ms to parse
-    // (name + line + props String allocations) against ~1 ms for a line
-    // walk. The walk replicates parse_manifest's exact entry rule (trimmed
-    // line starts with '"' and has a closing quote) and the exact affiliate
-    // rule (a token whose key, after quote-trimming, is `affiliate`);
-    // nothing else in a manifest line affects this function's behavior.
-    let mut count = 0usize;
-    let mut affiliate = false;
-    for line in text.lines() {
-        let line = line.trim();
-        if !line.starts_with('"') {
-            continue;
-        }
-        let Some(end) = line[1..].find('"') else {
-            continue;
-        };
-        if count == index {
-            affiliate = quote_tokens(&line[1 + end + 1..])
-                .iter()
-                .filter_map(|t| t.split_once('='))
-                .any(|(k, _)| k.trim_matches('"') == "affiliate");
-        }
-        count += 1;
-    }
-    if index >= count || affiliate {
-        return None;
-    }
+    // The .toc is one i32 per manifest entry and affiliates are written as
+    // -1 (no data), so the per-texture view needs neither the manifest text
+    // nor a 12k-line walk: it used to read and scan the whole 774 KiB
+    // manifest on every tap just to reject aliases. The toc already encodes
+    // exactly that (verified against the shipped GTA SA cache: 2285
+    // affiliate lines, 2285 negative offsets, zero mismatches).
     let mut variants: Vec<String> = Vec::new();
     for entry in std::fs::read_dir(dir).ok()? {
         let path = entry.ok()?.path();
@@ -1578,7 +1688,11 @@ pub fn decode_pixels_at(
     for variant in variants {
         let dat_path = dir.join(format!("{cache_name}.{variant}.dat"));
         let toc_bytes = std::fs::read(dir.join(format!("{cache_name}.{variant}.toc"))).ok()?;
-        if toc_bytes.len() < 4 || (toc_bytes.len() - 4) / 4 < count {
+        if toc_bytes.len() < 4 {
+            continue;
+        }
+        let count = (toc_bytes.len() - 4) / 4;
+        if index >= count {
             continue;
         }
         let dat_len = std::fs::metadata(&dat_path).ok()?.len() as usize;
@@ -1591,20 +1705,18 @@ pub fn decode_pixels_at(
             return None;
         }
         let start = off as usize;
-        let mut file = std::fs::File::open(&dat_path).ok()?;
-        file.seek(SeekFrom::Start(start as u64)).ok()?;
+        let file = std::fs::File::open(&dat_path).ok()?;
         // Span from the listing's own header (csize + 12): toc neighbours no
         // longer bound a listing once in-place writes leave dead spans.
         let mut header = [0u8; 16];
-        file.read_exact(&mut header).ok()?;
+        read_header_at(&file, start as u64, &mut header).ok()?;
         let span_len = u32::from_le_bytes(header[8..12].try_into().ok()?) as usize + 12;
         if span_len < 16 || start + span_len > dat_len {
             return None;
         }
-        let mut span = Vec::with_capacity(span_len);
-        span.extend_from_slice(&header);
-        span.resize(span_len, 0);
-        file.read_exact(&mut span[16..]).ok()?;
+        let mut span = vec![0u8; span_len];
+        span[..16].copy_from_slice(&header);
+        read_at_into(&file, (start + 16) as u64, &mut span[16..]).ok()?;
         let h = &span[..16];
         let listing = Listing {
             hash: u16::from_le_bytes(h[0..2].try_into().ok()?),
@@ -1649,6 +1761,20 @@ pub fn decode_pixels_at(
         return Some((listing.width, listing.height, listing.encoding_raw, pixels));
     }
     None
+}
+
+/// Thumbnail counterpart of [`decode_pixels_at`]: the full level-0 decode is
+/// box-reduced to fit `max_dim` in native code, so the JNI hop and the Java
+/// heap only ever see a small ARGB array for list/grid cards.
+pub fn decode_pixels_at_thumb(
+    dir: &std::path::Path,
+    cache_name: &str,
+    index: usize,
+    max_dim: usize,
+) -> Option<(usize, usize, u16, Vec<u32>)> {
+    let (w, h, enc, px) = decode_pixels_at(dir, cache_name, index)?;
+    let (dw, dh, small) = crate::mipmap::reduce_owned_to_fit(px, w, h, max_dim.clamp(1, 4096));
+    Some((dw, dh, enc, small))
 }
 
 /// Listing payload for one kept edit slot.
@@ -2658,6 +2784,37 @@ mod tests {
     }
 
     #[test]
+    fn quote_tokens_handles_multibyte_whitespace_without_panicking() {
+        // U+00A0 NBSP contains byte 0xA0, which the old byte-wise scan treated
+        // as whitespace and then sliced `&str` on (a UTF-8 continuation byte).
+        assert_eq!(quote_tokens("a\u{a0}b c"), vec!["a", "b", "c"]);
+        assert_eq!(quote_tokens("\u{85}q"), vec!["q"]);
+        let entries = parse_manifest("\"tex\" width=16\u{a0}height=16\n");
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].width, 16);
+        assert_eq!(entries[0].height, 16);
+    }
+
+    #[test]
+    fn import_manifest_line_keeps_hostile_txd_name_on_one_line() {
+        let line = import_manifest_line(&ManifestTex {
+            name: "a\n\"b\"\n\"c",
+            width: 64,
+            height: 64,
+            png_crc: 0,
+            img_crc: 0,
+            encoding: TexEncoding::Dxt1,
+            has_alpha: false,
+            camnorm: true,
+            sibling: false,
+        });
+        assert_eq!(line.lines().count(), 1, "{line:?}");
+        let entries = parse_manifest(&line);
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].name, "a__b___c");
+    }
+
+    #[test]
     fn affiliate_target_with_spaces_parses_whole() {
         // Verbatim lines from the real gta3 cache manifest (dataset
         // gta3.txt lines 3372 + 3575). The pre-fix parser truncated the
@@ -3350,6 +3507,25 @@ mod tests {
     }
 
     #[test]
+    fn thumbnail_decode_reduces_cache_texture() {
+        let level0: Vec<u8> = (0..32u8).collect(); // DXT1 8x8 = 32 bytes
+        let listing = build_listing("small", TexEncoding::Dxt1, 8, 8, &[&level0], true).unwrap();
+        let (dat, toc) = rebuild_dat_toc(&[Some(&listing)]);
+        let dir = std::env::temp_dir().join(format!("texdb-thumb-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("small.txt"), "\"small\" width=8 height=8\n").unwrap();
+        std::fs::write(dir.join("small.etc.dat"), &dat).unwrap();
+        std::fs::write(dir.join("small.etc.toc"), &toc).unwrap();
+        let (w, h, _, px) = decode_pixels_at_thumb(&dir, "small", 0, 4).expect("thumb");
+        assert_eq!((w, h), (4, 4));
+        assert_eq!(px.len(), 16);
+        let (fw, fh, _, fpx) = decode_pixels_at_thumb(&dir, "small", 0, 16).expect("full");
+        assert_eq!((fw, fh), (8, 8));
+        assert_eq!(fpx.len(), 64);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
     fn oversized_listing_is_treated_as_missing() {
         // A faked listing header (65535×32767) would inflate expected_size()
         // and the RLE output cap into multi-GiB allocations (review H1). It
@@ -3609,14 +3785,15 @@ pub fn describe_cache(dir: &std::path::Path) -> Result<CacheDescription, String>
     // listing (same semantics as the previous full-load implementation).
     let listing_at =
         |j: usize| -> Option<&Listing> { meta.listings.get(j).and_then(|x| x.as_ref()) };
+    let real_idx = real_name_index(&manifest);
     let mut textures = Vec::with_capacity(manifest.len());
     for (i, entry) in manifest.iter().enumerate() {
         let direct = listing_at(i);
         let resolved = direct.or_else(|| {
             entry.affiliate.as_ref().and_then(|t| {
-                manifest
-                    .iter()
-                    .position(|e| e.affiliate.is_none() && e.name.eq_ignore_ascii_case(t))
+                real_idx
+                    .get(&t.to_lowercase())
+                    .copied()
                     .and_then(listing_at)
             })
         });

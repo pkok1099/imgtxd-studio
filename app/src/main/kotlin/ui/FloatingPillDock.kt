@@ -2,15 +2,12 @@ package com.onlasdan.studio.ui
 
 import androidx.compose.animation.*
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
@@ -22,14 +19,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.onlasdan.studio.R
+import com.onlasdan.studio.ui.theme.Motion
+import com.onlasdan.studio.ui.theme.Spacing
 
 data class DockTabItem(
     val id: String,
@@ -56,97 +52,85 @@ fun FloatingPillDock(
 
     AnimatedVisibility(
         visible = actualVisible,
-        enter = fadeIn(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) +
-                slideInVertically(
-                    initialOffsetY = { it },
-                    animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow)
-                ),
-        exit = fadeOut(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) +
-               slideOutVertically(
-                   targetOffsetY = { it },
-                   animationSpec = spring(stiffness = Spring.StiffnessMediumLow)
-               ),
+        enter = fadeIn(animationSpec = Motion.standardSpec()) +
+                slideInVertically(initialOffsetY = { it }, animationSpec = Motion.standardSpec()),
+        exit = fadeOut(animationSpec = Motion.quickSpec()) +
+               slideOutVertically(targetOffsetY = { it }, animationSpec = Motion.quickSpec()),
         modifier = modifier
     ) {
         Surface(
             modifier = Modifier
-                .padding(horizontal = 24.dp)
-                .padding(bottom = 16.dp)
+                .padding(horizontal = Spacing.xxl)
+                .padding(bottom = Spacing.l)
                 .navigationBarsPadding()
-                .height(64.dp)
-                .shadow(
-                    elevation = 12.dp,
-                    shape = CircleShape,
-                    spotColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
-                ),
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.95f),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f))
+                .height(64.dp),
+            shape = MaterialTheme.shapes.large,
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
         ) {
             AnimatedContent(
                 targetState = isSelectionMode,
                 transitionSpec = {
-                    (fadeIn(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) +
-                            scaleIn(initialScale = 0.92f))
+                    (fadeIn(animationSpec = Motion.quickSpec()) +
+                            scaleIn(initialScale = 0.96f, animationSpec = Motion.quickSpec()))
                         .togetherWith(
-                            fadeOut(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) +
-                                    scaleOut(targetScale = 0.92f)
+                            fadeOut(animationSpec = Motion.quickSpec()) +
+                                    scaleOut(targetScale = 0.96f, animationSpec = Motion.quickSpec())
                         )
                 },
                 label = "dockModeSwitch"
             ) { selecting ->
                 if (selecting) {
-                    // Selection Action Pill Dock
+                    // Selection actions
                     Row(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(horizontal = 16.dp),
+                            .padding(horizontal = Spacing.l),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
                             text = stringResource(R.string.dock_selected_count, selectedCount),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
+                            style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.s)
                         ) {
                             Button(
                                 onClick = onExtractSelected,
-                                shape = CircleShape,
+                                shape = MaterialTheme.shapes.small,
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = MaterialTheme.colorScheme.primary,
                                     contentColor = MaterialTheme.colorScheme.onPrimary
                                 ),
-                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+                                contentPadding = PaddingValues(horizontal = Spacing.m, vertical = Spacing.xs)
                             ) {
                                 Icon(
                                     Icons.Outlined.FileDownload,
                                     contentDescription = stringResource(R.string.dock_extract_selected),
                                     modifier = Modifier.size(16.dp)
                                 )
-                                Spacer(Modifier.width(4.dp))
+                                Spacer(Modifier.width(Spacing.xs))
                                 Text(stringResource(R.string.extract), style = MaterialTheme.typography.labelMedium)
                             }
 
                             Button(
                                 onClick = onDeleteSelected,
-                                shape = CircleShape,
+                                shape = MaterialTheme.shapes.small,
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = MaterialTheme.colorScheme.error,
                                     contentColor = MaterialTheme.colorScheme.onError
                                 ),
-                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+                                contentPadding = PaddingValues(horizontal = Spacing.m, vertical = Spacing.xs)
                             ) {
                                 Icon(
                                     Icons.Outlined.Delete,
                                     contentDescription = stringResource(R.string.dock_delete_selected),
                                     modifier = Modifier.size(16.dp)
                                 )
-                                Spacer(Modifier.width(4.dp))
+                                Spacer(Modifier.width(Spacing.xs))
                                 Text(stringResource(R.string.delete), style = MaterialTheme.typography.labelMedium)
                             }
 
@@ -163,11 +147,11 @@ fun FloatingPillDock(
                         }
                     }
                 } else {
-                    // Normal Navigation Pill Dock
+                    // Normal navigation
                     Row(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(horizontal = 10.dp),
+                            .padding(horizontal = Spacing.s),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceAround
                     ) {
@@ -187,32 +171,29 @@ private fun DockTabButton(item: DockTabItem) {
     val isSelected = item.isSelected
 
     val containerColor by animateColorAsState(
-        targetValue = if (isSelected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
-        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        targetValue = if (isSelected) MaterialTheme.colorScheme.surfaceContainerHigh else Color.Transparent,
+        animationSpec = Motion.quickSpec(),
         label = "dockContainerColor"
+    )
+
+    val borderColor by animateColorAsState(
+        targetValue = if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f) else Color.Transparent,
+        animationSpec = Motion.quickSpec(),
+        label = "dockBorderColor"
     )
 
     val iconTint by animateColorAsState(
         targetValue = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        animationSpec = Motion.quickSpec(),
         label = "dockIconTint"
-    )
-
-    val scale by animateFloatAsState(
-        targetValue = if (isSelected) 1.08f else 1.0f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow),
-        label = "dockScale"
     )
 
     Box(
         modifier = Modifier
             .size(48.dp)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
-            .clip(CircleShape)
+            .clip(MaterialTheme.shapes.medium)
             .background(containerColor)
+            .border(1.dp, borderColor, MaterialTheme.shapes.medium)
             .clickable(
                 interactionSource = interactionSource,
                 indication = ripple(bounded = true, radius = 24.dp),

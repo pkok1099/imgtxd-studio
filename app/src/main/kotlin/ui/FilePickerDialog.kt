@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
@@ -36,16 +35,15 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.onlasdan.studio.R
+import com.onlasdan.studio.ui.theme.AppRadius
 import com.onlasdan.studio.ui.theme.SemanticColors
+import com.onlasdan.studio.ui.theme.Spacing
 import com.onlasdan.studio.util.AppSettings
-import com.onlasdan.studio.util.ShizukuFileItem
 import com.onlasdan.studio.util.ShizukuManager
 import com.onlasdan.studio.util.StorageHelper
 import kotlinx.coroutines.Dispatchers
@@ -148,7 +146,7 @@ private fun PickerImageThumbnail(
             contentDescription = null,
             modifier = modifier
                 .size(36.dp)
-                .clip(RoundedCornerShape(8.dp)),
+                .clip(MaterialTheme.shapes.small),
             contentScale = ContentScale.Crop
         )
     } else {
@@ -435,7 +433,6 @@ fun FilePickerDialog(
     Box(
         modifier = Modifier.fillMaxSize()
     ) {
-        // Scrim (Darkened backdrop)
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -450,7 +447,6 @@ fun FilePickerDialog(
                 )
         )
 
-        // Bottom Drawer Surface (Unified Gray Background)
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
@@ -460,7 +456,7 @@ fun FilePickerDialog(
                     val slideOffset = (1f - animProgress) * size.height
                     translationY = slideOffset + dragOffsetY
                 },
-            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            shape = RoundedCornerShape(topStart = AppRadius.sheet, topEnd = AppRadius.sheet),
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             tonalElevation = 0.dp
@@ -471,11 +467,10 @@ fun FilePickerDialog(
                     .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                     .imePadding()
             ) {
-                // Drag Handle area with draggable gesture
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 10.dp, bottom = 4.dp)
+                        .padding(top = Spacing.s, bottom = Spacing.xs)
                         .draggable(
                             state = draggableState,
                             orientation = Orientation.Vertical,
@@ -493,20 +488,19 @@ fun FilePickerDialog(
                 ) {
                     Box(
                         modifier = Modifier
-                            .width(38.dp)
-                            .height(4.5.dp)
+                            .width(32.dp)
+                            .height(2.dp)
                             .background(
-                                color = MaterialTheme.colorScheme.outlineVariant,
-                                shape = CircleShape
+                                color = MaterialTheme.colorScheme.outline,
+                                shape = RoundedCornerShape(AppRadius.slice)
                             )
                     )
                 }
 
-                // Header
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                        .padding(horizontal = Spacing.l, vertical = Spacing.xs),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     val canGoUp = currentPath.length > 1 && File(currentPath).parent != null
@@ -522,16 +516,14 @@ fun FilePickerDialog(
                         Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = stringResource(R.string.picker_back_desc))
                     }
 
-                    Column(modifier = Modifier.weight(1f).padding(start = 8.dp)) {
+                    Column(modifier = Modifier.weight(1f).padding(start = Spacing.s)) {
                         Text(
                             text = title,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
+                            style = MaterialTheme.typography.titleMedium
                         )
                         Text(
                             text = currentPath.replace(defaultRoot, stringResource(R.string.picker_root_storage)),
-                            style = MaterialTheme.typography.bodySmall,
-                            fontFamily = FontFamily.Monospace,
+                            style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -543,12 +535,11 @@ fun FilePickerDialog(
                     }
                 }
 
-                // Shortcut chips
                 val shortcuts = listOf(
-                    "SA texdb" to "/storage/emulated/0/Android/data/com.rockstargames.gtasa/files/texdb",
-                    "SA files" to "/storage/emulated/0/Android/data/com.rockstargames.gtasa/files",
-                    "VC" to "/storage/emulated/0/Android/data/com.rockstargames.gtavc/files",
-                    "III" to "/storage/emulated/0/Android/data/com.rockstargames.gta3/files",
+                    "GTA SA texdb" to "/storage/emulated/0/Android/data/com.rockstargames.gtasa/files/texdb",
+                    "GTA SA files" to "/storage/emulated/0/Android/data/com.rockstargames.gtasa/files",
+                    "GTA VC" to "/storage/emulated/0/Android/data/com.rockstargames.gtavc/files",
+                    "GTA III" to "/storage/emulated/0/Android/data/com.rockstargames.gta3/files",
                     "Downloads" to "/storage/emulated/0/Download",
                     "Storage" to defaultRoot
                 )
@@ -557,17 +548,17 @@ fun FilePickerDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        .padding(horizontal = Spacing.l, vertical = Spacing.xs),
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.s)
                 ) {
                     shortcuts.forEach { (label, targetPath) ->
                         AssistChip(
                             onClick = { currentPath = targetPath },
-                            shape = CircleShape,
-                            label = { Text(label, color = MaterialTheme.colorScheme.onSurface) },
+                            shape = MaterialTheme.shapes.small,
+                            label = { Text(label) },
                             leadingIcon = {
-                                if (targetPath.contains("com.rockstargames")) {
-                                    Icon(Icons.Outlined.SportsEsports, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+                                if (label.startsWith("GTA")) {
+                                    Icon(Icons.Outlined.SportsEsports, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                                 } else {
                                     Icon(Icons.Outlined.Folder, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
@@ -586,8 +577,8 @@ fun FilePickerDialog(
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 4.dp),
-                        shape = RoundedCornerShape(20.dp),
+                            .padding(horizontal = Spacing.l, vertical = Spacing.xs),
+                        shape = MaterialTheme.shapes.medium,
                         colors = CardDefaults.cardColors(
                             containerColor = if (shizukuGranted)
                                 SemanticColors.SuccessContainer
@@ -600,7 +591,7 @@ fun FilePickerDialog(
                         )
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            modifier = Modifier.padding(horizontal = Spacing.m, vertical = Spacing.s),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
@@ -609,7 +600,7 @@ fun FilePickerDialog(
                                 tint = if (shizukuGranted) SemanticColors.Success else MaterialTheme.colorScheme.error,
                                 modifier = Modifier.size(18.dp)
                             )
-                            Spacer(modifier = Modifier.width(8.dp))
+                            Spacer(modifier = Modifier.width(Spacing.s))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = if (shizukuGranted)
@@ -617,7 +608,6 @@ fun FilePickerDialog(
                                     else
                                         stringResource(R.string.picker_shizuku_mode_needed),
                                     style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold,
                                     color = if (shizukuGranted) SemanticColors.OnSuccessContainer else MaterialTheme.colorScheme.onErrorContainer
                                 )
                                 if (!shizukuGranted) {
@@ -634,12 +624,12 @@ fun FilePickerDialog(
                                         ShizukuManager.requestPermission()
                                         shizukuGranted = ShizukuManager.hasPermission()
                                     },
-                                    shape = CircleShape,
+                                    shape = MaterialTheme.shapes.small,
                                     colors = ButtonDefaults.buttonColors(
                                         containerColor = MaterialTheme.colorScheme.error,
                                         contentColor = MaterialTheme.colorScheme.onError
                                     ),
-                                    modifier = Modifier.padding(start = 8.dp)
+                                    modifier = Modifier.padding(start = Spacing.s)
                                 ) {
                                     Text(stringResource(R.string.picker_permission_allow))
                                 }
@@ -654,15 +644,15 @@ fun FilePickerDialog(
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 4.dp),
-                        shape = RoundedCornerShape(20.dp),
+                            .padding(horizontal = Spacing.l, vertical = Spacing.xs),
+                        shape = MaterialTheme.shapes.medium,
                         colors = CardDefaults.cardColors(
                             containerColor = MaterialTheme.colorScheme.errorContainer
                         ),
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.4f))
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            modifier = Modifier.padding(horizontal = Spacing.m, vertical = Spacing.s),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
@@ -671,12 +661,11 @@ fun FilePickerDialog(
                                 tint = MaterialTheme.colorScheme.error,
                                 modifier = Modifier.size(18.dp)
                             )
-                            Spacer(modifier = Modifier.width(8.dp))
+                            Spacer(modifier = Modifier.width(Spacing.s))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = stringResource(R.string.picker_all_files_title),
                                     style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onErrorContainer
                                 )
                                 Text(
@@ -689,12 +678,12 @@ fun FilePickerDialog(
                                 onClick = {
                                     context.startActivity(StorageHelper.getManageStorageIntent(context))
                                 },
-                                shape = CircleShape,
+                                shape = MaterialTheme.shapes.small,
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = MaterialTheme.colorScheme.error,
                                     contentColor = MaterialTheme.colorScheme.onError
                                 ),
-                                modifier = Modifier.padding(start = 8.dp)
+                                modifier = Modifier.padding(start = Spacing.s)
                             ) {
                                 Text(stringResource(R.string.grant_permission))
                             }
@@ -702,7 +691,6 @@ fun FilePickerDialog(
                     }
                 }
 
-                // Search field
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
@@ -715,7 +703,7 @@ fun FilePickerDialog(
                             }
                         }
                     },
-                    shape = RoundedCornerShape(16.dp),
+                    shape = MaterialTheme.shapes.small,
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = MaterialTheme.colorScheme.primary,
                         unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
@@ -728,7 +716,7 @@ fun FilePickerDialog(
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                        .padding(horizontal = Spacing.l, vertical = Spacing.xs)
                 )
 
                 val displayedItems = remember(fileItems, searchQuery) {
@@ -742,13 +730,13 @@ fun FilePickerDialog(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 2.dp),
+                                .padding(horizontal = Spacing.l, vertical = Spacing.xxs),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
                                 text = stringResource(R.string.picker_selection_counter, selectedPaths.size, selectableFiles.size),
-                                style = MaterialTheme.typography.labelMedium,
+                                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             TextButton(
@@ -761,7 +749,8 @@ fun FilePickerDialog(
                                         val toAdd = selectableFiles.map { it.path }
                                         selectedPaths = selectedPaths + toAdd
                                     }
-                                }
+                                },
+                                shape = MaterialTheme.shapes.small
                             ) {
                                 val allSelected = selectableFiles.all { selectedPaths.contains(it.path) }
                                 Text(if (allSelected) stringResource(R.string.picker_select_none) else stringResource(R.string.picker_select_all))
@@ -778,24 +767,28 @@ fun FilePickerDialog(
                         Column(
                             modifier = Modifier
                                 .align(Alignment.Center)
-                                .padding(24.dp),
+                                .padding(Spacing.xxl),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Icon(Icons.Outlined.FolderOff, contentDescription = null, modifier = Modifier.size(48.dp), tint = MaterialTheme.colorScheme.error)
-                            Spacer(modifier = Modifier.height(8.dp))
+                            Spacer(modifier = Modifier.height(Spacing.s))
                             Text(errorMessage!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
                         }
                     } else if (displayedItems.isEmpty()) {
                         Text(
                             text = stringResource(R.string.picker_folder_empty),
                             modifier = Modifier.align(Alignment.Center),
+                            style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     } else {
                         LazyColumn(
                             modifier = Modifier.fillMaxSize(),
                             contentPadding = PaddingValues(
-                                bottom = if (mode == PickerMode.SELECT_FOLDER || mode == PickerMode.PICK_FOLDER || mode == PickerMode.SELECT_FOLDER_OR_IMG || isMultiSelectMode) 8.dp else 48.dp
+                                start = Spacing.s,
+                                end = Spacing.s,
+                                top = Spacing.xs,
+                                bottom = if (mode == PickerMode.SELECT_FOLDER || mode == PickerMode.PICK_FOLDER || mode == PickerMode.SELECT_FOLDER_OR_IMG || isMultiSelectMode) Spacing.xs else Spacing.huge
                             )
                         ) {
                             items(
@@ -805,19 +798,21 @@ fun FilePickerDialog(
                             ) { item ->
                                 val isItemSelected = selectedPaths.contains(item.path)
                                 ListItem(
-                                    modifier = Modifier.clickable {
-                                        if (item.isDirectory) {
-                                            currentPath = item.path
-                                        } else if (isMultiSelectMode) {
-                                            selectedPaths = if (isItemSelected) {
-                                                selectedPaths - item.path
+                                    modifier = Modifier
+                                        .clip(MaterialTheme.shapes.medium)
+                                        .clickable {
+                                            if (item.isDirectory) {
+                                                currentPath = item.path
+                                            } else if (isMultiSelectMode) {
+                                                selectedPaths = if (isItemSelected) {
+                                                    selectedPaths - item.path
+                                                } else {
+                                                    selectedPaths + item.path
+                                                }
                                             } else {
-                                                selectedPaths + item.path
+                                                selectWithAnimation(item.path, item.isShizuku)
                                             }
-                                        } else {
-                                            selectWithAnimation(item.path, item.isShizuku)
-                                        }
-                                    },
+                                        },
                                     colors = ListItemDefaults.colors(
                                         containerColor = if (isItemSelected)
                                             MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
@@ -864,8 +859,8 @@ fun FilePickerDialog(
                                     headlineContent = {
                                         Text(
                                             text = item.name,
-                                            fontFamily = FontFamily.Monospace,
-                                            fontWeight = if (item.isDirectory) FontWeight.SemiBold else FontWeight.Normal,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = MaterialTheme.colorScheme.onSurface,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
@@ -875,8 +870,7 @@ fun FilePickerDialog(
                                             val sizeKb = item.size / 1024
                                             Text(
                                                 text = if (sizeKb > 1024) stringResource(R.string.mb_format, sizeKb / 1024) else stringResource(R.string.picker_kb_format, sizeKb),
-                                                fontFamily = FontFamily.Monospace,
-                                                style = MaterialTheme.typography.bodySmall,
+                                                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
                                         }
@@ -885,10 +879,13 @@ fun FilePickerDialog(
                                         if (item.isShizuku) {
                                             AssistChip(
                                                 onClick = {},
-                                                shape = CircleShape,
-                                                label = { Text(stringResource(R.string.picker_shizuku_badge), style = MaterialTheme.typography.labelSmall, color = SemanticColors.OnSuccessContainer) },
+                                                shape = MaterialTheme.shapes.small,
+                                                label = { Text(stringResource(R.string.picker_shizuku_badge), style = MaterialTheme.typography.labelSmall) },
                                                 leadingIcon = { Icon(Icons.Outlined.Bolt, contentDescription = null, modifier = Modifier.size(12.dp), tint = SemanticColors.Success) },
-                                                colors = AssistChipDefaults.assistChipColors(containerColor = SemanticColors.SuccessContainer),
+                                                colors = AssistChipDefaults.assistChipColors(
+                                                    containerColor = SemanticColors.SuccessContainer,
+                                                    labelColor = SemanticColors.OnSuccessContainer
+                                                ),
                                                 border = BorderStroke(1.dp, SemanticColors.Success.copy(alpha = 0.4f))
                                             )
                                         }
@@ -907,23 +904,22 @@ fun FilePickerDialog(
                             .fillMaxWidth()
                             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                             .navigationBarsPadding()
-                            .padding(16.dp),
+                            .padding(Spacing.l),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
                             text = stringResource(R.string.picker_selected_count_bottom, selectedPaths.size),
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Medium
+                            style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum")
                         )
                         Row {
                             TextButton(
                                 onClick = { dismissWithAnimation() },
-                                shape = CircleShape
+                                shape = MaterialTheme.shapes.small
                             ) {
                                 Text(stringResource(R.string.cancel))
                             }
-                            Spacer(modifier = Modifier.width(8.dp))
+                            Spacer(modifier = Modifier.width(Spacing.s))
                             Button(
                                 onClick = {
                                     if (selectedPaths.isNotEmpty()) {
@@ -931,15 +927,18 @@ fun FilePickerDialog(
                                     }
                                 },
                                 enabled = selectedPaths.isNotEmpty(),
-                                shape = CircleShape,
+                                shape = MaterialTheme.shapes.small,
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = MaterialTheme.colorScheme.primary,
                                     contentColor = MaterialTheme.colorScheme.onPrimary
                                 )
                             ) {
                                 Icon(Icons.Outlined.Check, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(stringResource(R.string.picker_continue_count, selectedPaths.size), fontWeight = FontWeight.SemiBold)
+                                Spacer(modifier = Modifier.width(Spacing.xs))
+                                Text(
+                                    stringResource(R.string.picker_continue_count, selectedPaths.size),
+                                    style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum")
+                                )
                             }
                         }
                     }
@@ -950,27 +949,27 @@ fun FilePickerDialog(
                             .fillMaxWidth()
                             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                             .navigationBarsPadding()
-                            .padding(16.dp),
+                            .padding(Spacing.l),
                         horizontalArrangement = Arrangement.End
                     ) {
                         TextButton(
                             onClick = { dismissWithAnimation() },
-                            shape = CircleShape
+                            shape = MaterialTheme.shapes.small
                         ) {
                             Text(stringResource(R.string.cancel))
                         }
-                        Spacer(modifier = Modifier.width(8.dp))
+                        Spacer(modifier = Modifier.width(Spacing.s))
                         Button(
                             onClick = { selectWithAnimation(currentPath, isCurrentPathRestricted && shizukuGranted) },
-                            shape = CircleShape,
+                            shape = MaterialTheme.shapes.small,
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = MaterialTheme.colorScheme.primary,
                                 contentColor = MaterialTheme.colorScheme.onPrimary
                             )
                         ) {
                             Icon(Icons.Outlined.Check, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(stringResource(R.string.picker_pick_this_folder), fontWeight = FontWeight.SemiBold)
+                            Spacer(modifier = Modifier.width(Spacing.xs))
+                            Text(stringResource(R.string.picker_pick_this_folder))
                         }
                     }
                 } else {

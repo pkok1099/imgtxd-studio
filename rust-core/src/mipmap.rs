@@ -722,6 +722,43 @@ pub fn resized_dimensions(width: usize, height: usize, max_dimension: usize) -> 
     )
 }
 
+/// Thumbnail reduction for an owned pixel buffer: halves with the exact-2:1
+/// Box kernel (SSSE3/NEON) while that stays above the target, then finishes
+/// with one arbitrary-size Box pass. Arbitrary-size resample alone is much
+/// slower (each output averages a variable tap window); chained halving is
+/// the standard mip path and stays bit-identical to a Box downsample per
+/// level.
+pub fn reduce_owned_to_fit(
+    px: Vec<u32>,
+    sw: usize,
+    sh: usize,
+    max_dimension: usize,
+) -> (usize, usize, Vec<u32>) {
+    let max = max_dimension.max(1);
+    let (tw, th) = resized_dimensions(sw, sh, max);
+    if (tw, th) == (sw, sh) {
+        return (sw, sh, px);
+    }
+    let mut cur = px;
+    let (mut cw, mut ch) = (sw, sh);
+    while cw / 2 >= tw && ch / 2 >= th {
+        let nw = (cw / 2).max(1);
+        let nh = (ch / 2).max(1);
+        cur = resample_px(&cur, cw, ch, nw, nh, MipFilter::Box);
+        cw = nw;
+        ch = nh;
+        if cw == tw && ch == th {
+            break;
+        }
+    }
+    if (cw, ch) != (tw, th) {
+        cur = resample_px(&cur, cw, ch, tw, th, MipFilter::Box);
+        cw = tw;
+        ch = th;
+    }
+    (cw, ch, cur)
+}
+
 /// Reduces `src` so its longest side is at most `max_dimension`.
 pub fn reduce_to_fit(src: &PixelImage, max_dimension: usize, filter: MipFilter) -> PixelImage {
     let (w, h) = resized_dimensions(src.width, src.height, max_dimension);

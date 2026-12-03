@@ -120,20 +120,23 @@ impl<'a> Reader<'a> {
         self.buf.len().saturating_sub(self.pos)
     }
     fn i32(&mut self) -> i32 {
-        let v = i32::from_le_bytes(
-            self.buf[self.pos..self.pos + 4]
-                .try_into()
-                .unwrap_or([0; 4]),
-        );
+        // Truncated input is an expected condition (untrusted files), not a
+        // panic: consume the rest of the buffer and report zero, mirroring
+        // `u8`. Callers that need a hard error check `remaining()` first.
+        if self.remaining() < 4 {
+            self.pos = self.buf.len();
+            return 0;
+        }
+        let v = i32::from_le_bytes(self.buf[self.pos..self.pos + 4].try_into().unwrap());
         self.pos += 4;
         v
     }
     fn u16(&mut self) -> u16 {
-        let v = u16::from_le_bytes(
-            self.buf[self.pos..self.pos + 2]
-                .try_into()
-                .unwrap_or([0; 2]),
-        );
+        if self.remaining() < 2 {
+            self.pos = self.buf.len();
+            return 0;
+        }
+        let v = u16::from_le_bytes(self.buf[self.pos..self.pos + 2].try_into().unwrap());
         self.pos += 2;
         v
     }
@@ -195,7 +198,15 @@ struct NativeEntryHeader {
 /// the reader is positioned right before the level-0 pixel data; on failure
 /// it sits at an arbitrary offset inside the entry (callers re-seek via the
 /// native chunk size).
-fn parse_native_header(r: &mut Reader) -> Result<NativeEntryHeader, String> {
+fn parse_native_header(r: &mut Reader, want_palette: bool) -> Result<NativeEntryHeader, String> {
+    // Fixed part of one TEXTURE_NATIVE entry: inner struct header 12,
+    // platform/filter ids 8, name + mask 64, raster/d3d ids 8, width/height 4,
+    // depth/mipmap/raster-type/compression 4, level-0 data size 4. The
+    // optional 1024-byte palette is still read only when it fits.
+    const MIN_HEADER_BYTES: usize = 12 + 8 + 64 + 8 + 4 + 4 + 4;
+    if r.remaining() < MIN_HEADER_BYTES {
+        return Err("Format TXD rusak: header tekstur terpotong".to_string());
+    }
     let data_len = r.buf.len();
     let _inner_id = r.i32();
     let inner_size = r.i32();
@@ -229,7 +240,14 @@ fn parse_native_header(r: &mut Reader) -> Result<NativeEntryHeader, String> {
     // Same presence rule as the Kotlin parser: the palette counts as present
     // only when all 1024 bytes actually fit in the file.
     let palette = if has_palette && r.pos + 1024 <= data_len {
-        Some(r.bytes(1024))
+        if want_palette {
+            Some(r.bytes(1024))
+        } else {
+            // Listing only needs the fields below; still advance past the
+            // palette so `data_size` is read from its real offset.
+            r.seek(r.pos + 1024);
+            None
+        }
     } else {
         None
     };
@@ -338,13 +356,14 @@ fn parse_native_entry(
 ) -> Result<TxdTexture, String> {
     let native_start = r.pos;
     let native_end = (native_start + native_size.max(0) as usize).min(r.buf.len());
-    let header = parse_native_header(r)?;
+    let header = parse_native_header(r, true)?;
     Ok(parse_native_payload(r, header, native_end, slot_index))
 }
 
 fn parse_header(data: &[u8]) -> Result<(Reader<'_>, usize, u32), String> {
     let mut r = Reader { buf: data, pos: 0 };
-    if r.remaining() < 12 {
+    // Root header (12) + struct header (16) are read below unconditionally.
+    if r.remaining() < 28 {
         return Err("Format TXD rusak: ukuran file terlalu kecil".to_string());
     }
     let root_id = r.i32() as u32;
@@ -427,7 +446,7 @@ pub fn parse_lenient(data: &[u8]) -> Result<TxdFile, String> {
         if native_id != CHUNK_TEXTURE_NATIVE {
             r.seek(native_end);
         } else {
-            match parse_native_header(&mut r) {
+            match parse_native_header(&mut r, true) {
                 Ok(header) => entries.push(parse_native_payload(&mut r, header, native_end, i)),
                 // Unparseable entry: skip its whole native chunk and keep
                 // listing the healthy majority.
@@ -445,6 +464,153 @@ pub fn parse_lenient(data: &[u8]) -> Result<TxdFile, String> {
     })
 }
 
+/// Header-only lenient parse for listing/preview: same entry space and the
+/// same skip-on-bad-header rule as `parse_lenient`, but the level-0 payload
+/// and mip levels are never copied — only the fixed header of each entry is
+/// read. Listing a TXD with N textures therefore allocates N small headers
+/// instead of N textures' worth of pixel bytes (the old path copied every
+/// pixel just to print names and dimensions).
+///
+/// The returned textures have empty `raw_pixels` / `mip_levels` and no
+/// palette: they are listing records, not decodable textures. Write paths
+/// still use `parse`, and the per-texture preview uses
+/// `decode_entry_pixels_at`, so no decoder ever sees these.
+pub fn parse_list(data: &[u8]) -> Result<TxdFile, String> {
+    let (mut r, count, rw_version) = parse_header(data)?;
+    let mut entries = Vec::with_capacity(count);
+    for i in 0..count {
+        if r.remaining() < 12 {
+            break;
+        }
+        let before = r.pos;
+        let native_id = r.i32() as u32;
+        let native_size = r.i32();
+        let _native_version = r.i32();
+        let native_start = r.pos;
+        let native_end = (native_start + native_size.max(0) as usize).min(data.len());
+        if native_id == CHUNK_TEXTURE_NATIVE {
+            if let Ok(h) = parse_native_header(&mut r, false) {
+                entries.push(TxdTexture {
+                    name: if h.name.is_empty() {
+                        format!("texture_{i}")
+                    } else {
+                        h.name
+                    },
+                    mask_name: h.mask_name,
+                    width: h.width,
+                    height: h.height,
+                    depth: h.depth,
+                    raster_format: h.raster_format,
+                    d3d_format: h.d3d_format,
+                    filter_flags: h.filter_flags,
+                    platform_id: h.platform_id,
+                    raw_pixels: Vec::new(),
+                    palette: None,
+                    mipmap_count: h.mipmap_count.max(1),
+                    mip_levels: Vec::new(),
+                });
+            }
+            r.seek(native_end);
+        } else {
+            r.seek(native_end);
+        }
+        if r.pos <= before {
+            break;
+        }
+    }
+    Ok(TxdFile {
+        textures: entries,
+        rw_version,
+    })
+}
+
+/// File-backed header-only listing: reads a small window around each entry
+/// header (never the pixel payload, never the whole file). This is the path
+/// behind `nativeTxdList`, so opening a TXD to show its texture list no
+/// longer allocates file-sized buffers — the old path read the entire file
+/// and copied every texture payload into heap just to print the list.
+pub fn parse_file_list(path: &std::path::Path) -> Result<TxdFile, String> {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut f = std::fs::File::open(path)
+        .map_err(|e| format!("File TXD tidak ditemukan: {} ({e})", path.display()))?;
+    let len = f.metadata().map_err(|e| e.to_string())?.len();
+    // Fixed header (100 B) + optional 1024-byte palette + level-0 size.
+    // A window this large lets `parse_native_header` make its own decision
+    // about palette presence from the bytes actually available.
+    const WINDOW: usize = 12 + 100 + 1024 + 4;
+    let mut window = vec![0u8; WINDOW];
+    fn read_window(
+        f: &mut std::fs::File,
+        at: u64,
+        len: u64,
+        window: &mut [u8],
+    ) -> std::io::Result<usize> {
+        let avail = (len.saturating_sub(at) as usize).min(window.len());
+        if avail == 0 {
+            return Ok(0);
+        }
+        f.seek(SeekFrom::Start(at))?;
+        f.read_exact(&mut window[..avail])?;
+        Ok(avail)
+    }
+
+    // Root dictionary header; `parse_header` advances past any struct tail.
+    let avail = read_window(&mut f, 0, len, &mut window).map_err(|e| e.to_string())?;
+    let (root, count, rw_version) = parse_header(&window[..avail])?;
+    let mut cursor = root.pos as u64;
+
+    let mut entries = Vec::with_capacity(count);
+    for i in 0..count {
+        let before = cursor;
+        let avail = read_window(&mut f, cursor, len, &mut window).map_err(|e| e.to_string())?;
+        if avail < 12 {
+            break;
+        }
+        let mut r = Reader {
+            buf: &window[..avail],
+            pos: 0,
+        };
+        let native_id = r.i32() as u32;
+        let native_size = r.i32();
+        let _native_version = r.i32();
+        let native_start = cursor + 12;
+        let native_end = native_start
+            .saturating_add(native_size.max(0) as u64)
+            .min(len);
+        if native_id == CHUNK_TEXTURE_NATIVE {
+            if let Ok(h) = parse_native_header(&mut r, false) {
+                entries.push(TxdTexture {
+                    name: if h.name.is_empty() {
+                        format!("texture_{i}")
+                    } else {
+                        h.name
+                    },
+                    mask_name: h.mask_name,
+                    width: h.width,
+                    height: h.height,
+                    depth: h.depth,
+                    raster_format: h.raster_format,
+                    d3d_format: h.d3d_format,
+                    filter_flags: h.filter_flags,
+                    platform_id: h.platform_id,
+                    raw_pixels: Vec::new(),
+                    palette: None,
+                    mipmap_count: h.mipmap_count.max(1),
+                    mip_levels: Vec::new(),
+                });
+            }
+        }
+        cursor = native_end;
+        if cursor <= before {
+            break;
+        }
+    }
+    Ok(TxdFile {
+        textures: entries,
+        rw_version,
+    })
+}
+
 /// Targeted single-texture scan: walks only the chunk headers and copies
 /// just texture `index`'s payload, instead of materializing every entry's
 /// pixel data like `parse` does. The index space matches `parse_lenient`
@@ -452,6 +618,28 @@ pub fn parse_lenient(data: &[u8]) -> Result<TxdFile, String> {
 /// equal `parse_lenient(path)?.textures.get(index)` + `decode_pixels` for
 /// well-formed files, at a fraction of the cost on large dictionaries.
 pub fn decode_entry_pixels_at(path: &std::path::Path, index: usize) -> Option<Vec<u32>> {
+    decode_entry_pixels_at_dims(path, index).map(|(_, _, px)| px)
+}
+
+/// Thumbnail counterpart: decode only texture `index`, then box-reduce it to
+/// fit `max_dim` **inside the native core**. The UI gets a small ARGB array
+/// instead of a full-resolution one it would immediately wrap in a Bitmap
+/// (and keep resident) for a 44 dp card. The full-resolution path remains for
+/// the detail view and for export.
+pub fn decode_entry_pixels_at_thumb(
+    path: &std::path::Path,
+    index: usize,
+    max_dim: usize,
+) -> Option<(usize, usize, Vec<u32>)> {
+    let (w, h, px) = decode_entry_pixels_at_dims(path, index)?;
+    let (dw, dh, small) = crate::mipmap::reduce_owned_to_fit(px, w, h, max_dim.clamp(1, 4096));
+    Some((dw, dh, small))
+}
+
+fn decode_entry_pixels_at_dims(
+    path: &std::path::Path,
+    index: usize,
+) -> Option<(usize, usize, Vec<u32>)> {
     let data = std::fs::read(path).ok()?;
     let (mut r, count, _rw_version) = parse_header(&data).ok()?;
     let mut produced = 0usize;
@@ -470,10 +658,11 @@ pub fn decode_entry_pixels_at(path: &std::path::Path, index: usize) -> Option<Ve
         } else {
             // Unparseable headers consume no index (same space as
             // parse_lenient); both paths below skip the whole chunk.
-            if let Ok(header) = parse_native_header(&mut r) {
+            if let Ok(header) = parse_native_header(&mut r, true) {
                 if produced == index {
                     let entry = parse_native_payload(&mut r, header, native_end, produced);
-                    return decode_pixels(&entry);
+                    let (w, h) = (entry.width, entry.height);
+                    return decode_pixels(&entry).map(|px| (w, h, px));
                 }
                 produced += 1;
             }
@@ -753,44 +942,32 @@ fn decode_paletted8(entry: &TxdTexture) -> Vec<u32> {
     pixels
 }
 
+/// Routes the raw-format conversions through `codec::raw`, whose decode
+/// directions are the runtime-dispatched SIMD kernels (SSE2/AVX2 on x86_64,
+/// NEON on aarch64). The former byte-at-a-time loops here were a scalar
+/// duplicate of those kernels. Outputs are bit-identical (same integer math);
+/// a short/malformed payload still zero-fills to width×height like before.
 fn decode_rgba32(raw: &[u8], width: usize, height: usize) -> Vec<u32> {
-    let mut pixels = vec![0u32; width * height];
-    let limit = pixels.len().min(raw.len() / 4);
-    for (i, out) in pixels[..limit].iter_mut().enumerate() {
-        let p = i * 4;
-        let b = raw[p] as u32;
-        let g = raw[p + 1] as u32;
-        let r = raw[p + 2] as u32;
-        let a = raw[p + 3] as u32;
-        *out = (a << 24) | (r << 16) | (g << 8) | b;
-    }
+    let want = width * height;
+    let n = want.min(raw.len() / 4);
+    let mut pixels = crate::codec::raw::rgba32_to_argb(&raw[..n * 4]);
+    pixels.resize(want, 0);
     pixels
 }
 
 fn decode_rgb24(raw: &[u8], width: usize, height: usize) -> Vec<u32> {
-    let mut pixels = vec![0u32; width * height];
-    let limit = pixels.len().min(raw.len() / 3);
-    for (i, out) in pixels[..limit].iter_mut().enumerate() {
-        let p = i * 3;
-        let b = raw[p] as u32;
-        let g = raw[p + 1] as u32;
-        let r = raw[p + 2] as u32;
-        *out = (0xFF << 24) | (r << 16) | (g << 8) | b;
-    }
+    let want = width * height;
+    let n = want.min(raw.len() / 3);
+    let mut pixels = crate::codec::raw::rgb24_to_argb(&raw[..n * 3]);
+    pixels.resize(want, 0);
     pixels
 }
 
 fn decode_rgb565(raw: &[u8], width: usize, height: usize) -> Vec<u32> {
-    let mut pixels = vec![0u32; width * height];
-    let limit = pixels.len().min(raw.len() / 2);
-    for (i, out) in pixels[..limit].iter_mut().enumerate() {
-        let p = i * 2;
-        let c = (raw[p] as u32) | ((raw[p + 1] as u32) << 8);
-        let r = (((c >> 11) & 0x1F) * 255 + 15) / 31;
-        let g = (((c >> 5) & 0x3F) * 255 + 31) / 63;
-        let b = ((c & 0x1F) * 255 + 15) / 31;
-        *out = (0xFF << 24) | (r << 16) | (g << 8) | b;
-    }
+    let want = width * height;
+    let n = want.min(raw.len() / 2);
+    let mut pixels = crate::codec::raw::rgb565_to_argb(&raw[..n * 2]);
+    pixels.resize(want, 0);
     pixels
 }
 
@@ -810,17 +987,10 @@ fn decode_rgba1555(raw: &[u8], width: usize, height: usize) -> Vec<u32> {
 }
 
 fn decode_rgba4444(raw: &[u8], width: usize, height: usize) -> Vec<u32> {
-    let mut pixels = vec![0u32; width * height];
-    let limit = pixels.len().min(raw.len() / 2);
-    for (i, out) in pixels[..limit].iter_mut().enumerate() {
-        let p = i * 2;
-        let c = (raw[p] as u32) | ((raw[p + 1] as u32) << 8);
-        let a = ((c >> 12) & 0x0F) * 17;
-        let r = ((c >> 8) & 0x0F) * 17;
-        let g = ((c >> 4) & 0x0F) * 17;
-        let b = (c & 0x0F) * 17;
-        *out = (a << 24) | (r << 16) | (g << 8) | b;
-    }
+    let want = width * height;
+    let n = want.min(raw.len() / 2);
+    let mut pixels = crate::codec::raw::rgba4444_to_argb(&raw[..n * 2]);
+    pixels.resize(want, 0);
     pixels
 }
 
@@ -1245,7 +1415,8 @@ pub fn import_from_txd_file(
                 overwritten += 1;
             }
             Some(_) => {
-                let all_names: Vec<String> = dest_txd.textures.iter().map(|e| e.name.clone()).collect();
+                let all_names: Vec<String> =
+                    dest_txd.textures.iter().map(|e| e.name.clone()).collect();
                 let unique = unique_name(&all_names, desired);
                 let mut new_entry = src_entry;
                 new_entry.name = unique;
@@ -1270,10 +1441,7 @@ pub fn import_from_txd_file(
 }
 
 /// Deletes textures at the given indices and rewrites the file in place.
-pub fn delete_in_file(
-    path: &std::path::Path,
-    indices: &[usize],
-) -> Result<usize, String> {
+pub fn delete_in_file(path: &std::path::Path, indices: &[usize]) -> Result<usize, String> {
     if indices.is_empty() {
         return Ok(0);
     }
@@ -1295,11 +1463,7 @@ pub fn delete_in_file(
 }
 
 /// Renames a texture at the given index and rewrites the file in place.
-pub fn rename_in_file(
-    path: &std::path::Path,
-    index: usize,
-    new_name: &str,
-) -> Result<(), String> {
+pub fn rename_in_file(path: &std::path::Path, index: usize, new_name: &str) -> Result<(), String> {
     let trimmed = new_name.trim();
     if trimmed.is_empty() {
         return Err("Nama tekstur tidak boleh kosong".to_string());
@@ -1375,6 +1539,39 @@ mod tests {
     }
 
     #[test]
+    fn truncated_dictionary_header_is_an_error_not_a_panic() {
+        // 12-byte file: passes the old 12-byte guard but not the real
+        // root+struct header length (28).
+        let data = [0x16, 0, 0, 0, 0, 0, 0, 0, 0x03, 0x18, 0, 0];
+        assert!(parse_lenient(&data).is_err());
+        assert!(parse(&data).is_err());
+    }
+
+    #[test]
+    fn truncated_native_header_is_an_error_not_a_panic() {
+        // Valid root+struct header (28 bytes) followed by a TEXTURE_NATIVE
+        // chunk header that ends the file.
+        let mut data = Vec::new();
+        data.extend_from_slice(&CHUNK_TEXTURE_DICTIONARY.to_le_bytes());
+        data.extend_from_slice(&16u32.to_le_bytes()); // root size
+        data.extend_from_slice(&0x1803_FFFFu32.to_le_bytes()); // rw version
+        data.extend_from_slice(&CHUNK_STRUCT.to_le_bytes());
+        data.extend_from_slice(&4u32.to_le_bytes()); // struct size
+        data.extend_from_slice(&0x1803_FFFFu32.to_le_bytes()); // struct version
+        data.extend_from_slice(&1u16.to_le_bytes()); // texture count
+        data.extend_from_slice(&0u16.to_le_bytes()); // device id
+        data.extend_from_slice(&CHUNK_TEXTURE_NATIVE.to_le_bytes());
+        data.extend_from_slice(&0u32.to_le_bytes());
+        data.extend_from_slice(&0x1803_FFFFu32.to_le_bytes());
+        assert_eq!(data.len(), 40);
+
+        // Strict parse propagates the truncated-header error; the lenient
+        // list path skips the bad entry without panicking.
+        assert!(parse(&data).is_err());
+        assert!(parse_lenient(&data).is_ok());
+    }
+
+    #[test]
     fn build_parse_roundtrip_is_byte_stable() {
         let mut a = entry("alpha");
         a.width = 4;
@@ -1398,6 +1595,108 @@ mod tests {
         assert_eq!(parsed.textures[1].mask_name, "maskb");
         assert_eq!(parsed.textures[1].mip_levels.len(), 1);
         assert_eq!(build_to_bytes(&parsed.textures, parsed.rw_version), bytes);
+    }
+
+    #[test]
+    fn parse_list_matches_lenient_headers_without_payload_copies() {
+        let mut a = entry("alpha");
+        a.width = 4;
+        a.height = 4;
+        a.depth = 16;
+        a.raster_format = FORMAT_565;
+        a.d3d_format = FOURCC_DXT1;
+        a.raw_pixels = vec![0x11; 8];
+        let mut b = entry("beta");
+        b.mask_name = "maskb".to_string();
+        b.width = 8;
+        b.height = 8;
+        b.depth = 32;
+        b.raw_pixels = vec![0x22; 256];
+        b.mip_levels = vec![vec![0x33; 64]];
+        b.mipmap_count = 2;
+        let bytes = build_to_bytes(&[a, b], RW_VERSION_SA);
+
+        let listed = parse_list(&bytes).expect("list");
+        let lenient = parse_lenient(&bytes).expect("lenient");
+        assert_eq!(listed.rw_version, lenient.rw_version);
+        assert_eq!(listed.textures.len(), lenient.textures.len());
+        for (l, p) in listed.textures.iter().zip(&lenient.textures) {
+            assert_eq!(l.name, p.name);
+            assert_eq!(l.mask_name, p.mask_name);
+            assert_eq!((l.width, l.height, l.depth), (p.width, p.height, p.depth));
+            assert_eq!(
+                (l.raster_format, l.d3d_format, l.filter_flags, l.platform_id),
+                (p.raster_format, p.d3d_format, p.filter_flags, p.platform_id)
+            );
+            assert_eq!(l.mipmap_count, p.mipmap_count);
+            // The listing record must not retain pixel payload.
+            assert!(l.raw_pixels.is_empty());
+            assert!(l.mip_levels.is_empty());
+            assert!(l.palette.is_none());
+        }
+    }
+
+    #[test]
+    fn parse_file_list_matches_in_memory_list() {
+        let mut a = entry("alpha");
+        a.width = 4;
+        a.height = 4;
+        a.depth = 16;
+        a.raster_format = FORMAT_565;
+        a.raw_pixels = vec![0x11; 8];
+        let mut b = entry("beta");
+        b.width = 8;
+        b.height = 8;
+        b.depth = 32;
+        b.raw_pixels = vec![0x22; 256];
+        b.mip_levels = vec![vec![0x33; 64]];
+        b.mipmap_count = 2;
+        let bytes = build_to_bytes(&[a, b], RW_VERSION_SA);
+        let path = std::env::temp_dir().join(format!(
+            "imgtxd-txd-list-{}-{:?}.txd",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        std::fs::write(&path, &bytes).unwrap();
+        let from_file = parse_file_list(&path).expect("file list");
+        let in_memory = parse_list(&bytes).expect("mem list");
+        std::fs::remove_file(&path).ok();
+        assert_eq!(from_file.rw_version, in_memory.rw_version);
+        assert_eq!(from_file.textures.len(), in_memory.textures.len());
+        for (f, m) in from_file.textures.iter().zip(&in_memory.textures) {
+            assert_eq!(f.name, m.name);
+            assert_eq!((f.width, f.height, f.depth), (m.width, m.height, m.depth));
+            assert_eq!(f.mipmap_count, m.mipmap_count);
+            assert!(f.raw_pixels.is_empty());
+        }
+    }
+
+    #[test]
+    fn thumbnail_decode_reduces_inside_native() {
+        let entry = TxdTexture {
+            name: "thumb".to_string(),
+            width: 64,
+            height: 64,
+            depth: 32,
+            raster_format: FORMAT_8888,
+            raw_pixels: vec![0x7F; 64 * 64 * 4],
+            ..TxdTexture::default()
+        };
+        let bytes = build_to_bytes(&[entry], RW_VERSION_SA);
+        let path = std::env::temp_dir().join(format!(
+            "imgtxd-txd-thumb-{}-{:?}.txd",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        std::fs::write(&path, &bytes).unwrap();
+        let (w, h, px) = decode_entry_pixels_at_thumb(&path, 0, 16).expect("thumb");
+        assert_eq!((w, h), (16, 16));
+        assert_eq!(px.len(), 16 * 16);
+        // Non-reducing request returns the full texture.
+        let (fw, fh, fpx) = decode_entry_pixels_at_thumb(&path, 0, 256).expect("full");
+        assert_eq!((fw, fh), (64, 64));
+        assert_eq!(fpx.len(), 64 * 64);
+        std::fs::remove_file(&path).ok();
     }
 
     #[test]
@@ -1800,14 +2099,29 @@ fn test_import_from_txd_file() {
     let px = vec![0xFF0000FF; 4 * 4];
     let src_imgs = vec![(px.clone(), 4, 4), (px.clone(), 4, 4)];
     let src_names = vec!["shared".to_string(), "unique_src".to_string()];
-    add_in_file(&src_path, &src_names, &src_imgs, ConflictPolicy::JustAdd, &opt).unwrap();
+    add_in_file(
+        &src_path,
+        &src_names,
+        &src_imgs,
+        ConflictPolicy::JustAdd,
+        &opt,
+    )
+    .unwrap();
 
     let dst_imgs = vec![(px.clone(), 4, 4)];
     let dst_names = vec!["shared".to_string()];
-    add_in_file(&dst_path, &dst_names, &dst_imgs, ConflictPolicy::JustAdd, &opt).unwrap();
+    add_in_file(
+        &dst_path,
+        &dst_names,
+        &dst_imgs,
+        ConflictPolicy::JustAdd,
+        &opt,
+    )
+    .unwrap();
 
     // 1. JustAdd policy: "shared" should become "shared_1"
-    let (added, overw, total) = import_from_txd_file(&dst_path, &src_path, ConflictPolicy::JustAdd).unwrap();
+    let (added, overw, total) =
+        import_from_txd_file(&dst_path, &src_path, ConflictPolicy::JustAdd).unwrap();
     assert_eq!(added, 2);
     assert_eq!(overw, 0);
     assert_eq!(total, 3);
@@ -1819,7 +2133,8 @@ fn test_import_from_txd_file() {
     assert_eq!(parsed.textures[2].name, "unique_src");
 
     // 2. Overwrite policy:
-    let (added2, overw2, total2) = import_from_txd_file(&dst_path, &src_path, ConflictPolicy::Overwrite).unwrap();
+    let (added2, overw2, total2) =
+        import_from_txd_file(&dst_path, &src_path, ConflictPolicy::Overwrite).unwrap();
     assert_eq!(overw2, 2); // "shared" and "unique_src" exist
     assert_eq!(added2, 0);
     assert_eq!(total2, 3);

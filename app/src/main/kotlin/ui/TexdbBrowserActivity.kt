@@ -20,8 +20,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -39,7 +39,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.onlasdan.studio.R
 import com.onlasdan.studio.core.NativeCore
@@ -47,20 +46,24 @@ import com.onlasdan.studio.texdb.TexdbCache
 import com.onlasdan.studio.texdb.TexdbTexture
 import com.onlasdan.studio.txd.TxdStore
 import com.onlasdan.studio.util.AppSettings
+import com.onlasdan.studio.util.PathGuard
 import com.onlasdan.studio.util.TxdViewMode
-import com.onlasdan.studio.ui.framework.ArchiveEntryCard
+import com.onlasdan.studio.ui.framework.ArchiveStrataRow
 import com.onlasdan.studio.ui.framework.ArchiveScreen
+import com.onlasdan.studio.ui.framework.TextureSlab
 import com.onlasdan.studio.ui.framework.ContextualDockItem
 import com.onlasdan.studio.ui.framework.ContextualPillDock
 import com.onlasdan.studio.ui.components.BusySheet
 import com.onlasdan.studio.ui.sheets.TexdbMoreActionsBottomSheet
 import com.onlasdan.studio.ui.components.ChoiceSheet
+import com.onlasdan.studio.ui.components.SectionLabel
 import com.onlasdan.studio.ui.components.ConfirmSheet
 import com.onlasdan.studio.ui.components.InputSheet
 import com.onlasdan.studio.ui.components.MessageSheet
 import com.onlasdan.studio.ui.components.SheetChoice
 import com.onlasdan.studio.ui.components.SheetTitle
 import com.onlasdan.studio.ui.theme.ImgToolTheme
+import com.onlasdan.studio.ui.theme.Spacing
 import com.onlasdan.studio.util.ShizukuManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -205,7 +208,10 @@ private fun TexdbBrowserScreen(
         thumbCache.get(index)?.let { return it }
         if (cacheDirPath == null) return null
         val bmp = withContext(Dispatchers.IO) {
-            val arr = NativeCore.texdbTexturePixels(cacheDirPath, index) ?: return@withContext null
+            // Grid/list cards only need a small preview; the full-resolution
+            // array is reserved for the selected-texture preview below.
+            val arr = NativeCore.texdbTextureThumb(cacheDirPath, index, 128)
+                ?: return@withContext null
             if (arr.size < 3) return@withContext null
             val w = arr[0]
             val h = arr[1]
@@ -290,7 +296,7 @@ private fun TexdbBrowserScreen(
         stageDir.mkdirs()
         val dest = File(stageDir, src.name)
         withContext(Dispatchers.IO) {
-            val (code, _) = ShizukuManager.exec("cp \"${src.absolutePath}\" \"${dest.absolutePath}\"")
+            val (code, _) = ShizukuManager.exec("cp ${ShizukuManager.shellQuote(src.absolutePath)} ${ShizukuManager.shellQuote(dest.absolutePath)}")
             if (code != 0) throw IllegalStateException("Failed to copy file via Shizuku: ${src.name}")
         }
         return dest
@@ -485,7 +491,7 @@ private fun TexdbBrowserScreen(
                     scope.launch {
                         val (code, _) = withContext(Dispatchers.IO) {
                             ShizukuManager.exec(
-                                "cp -r \"$cacheDirPath/.\" \"$gameDirPath/\""
+                                "cp -r ${ShizukuManager.shellQuote("$cacheDirPath/.")} ${ShizukuManager.shellQuote("$gameDirPath/")}"
                             )
                         }
                         busyText = null
@@ -513,7 +519,7 @@ private fun TexdbBrowserScreen(
             }
         }
         ChoiceSheet(
-            title = "Category",
+            title = stringResource(R.string.texdb_category_title),
             choices = catChoices,
             onDismissRequest = { showCategorySheet = false }
         )
@@ -526,44 +532,57 @@ private fun TexdbBrowserScreen(
     selected?.let { tex ->
         FloatingSheet(onDismissRequest = { selected = null }) {
             SheetTitle(tex.name)
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(Spacing.s))
             Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-val bgColors = listOf(
-    MaterialTheme.colorScheme.surfaceVariant,
-    Color.White, Color.Black, Color.Gray,
-    MaterialTheme.colorScheme.primary
-)
-preview?.let { bmp ->
-    Box(
-        modifier = Modifier.fillMaxWidth().height(180.dp)
-            .background(bgColors[previewBg])
-            .clickable { fullscreenPreview = true }
-    ) {
-        Image(
-            bitmap = bmp.asImageBitmap(),
-            contentDescription = tex.name,
-            contentScale = ContentScale.Fit,
-            modifier = Modifier.fillMaxSize()
-        )
-    }
-    Row(
-        modifier = Modifier.padding(vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        bgColors.forEachIndexed { i, c ->
-            Box(
-                modifier = Modifier.size(22.dp).clip(CircleShape)
-                    .background(c)
-                    .clickable { previewBg = i }
-            )
-        }
-        Text(
-            "Tap image for fullscreen",
-            style = MaterialTheme.typography.bodySmall,
-            modifier = Modifier.padding(start = 4.dp)
-        )
-    }
-}
+                val bgColors = listOf(
+                    MaterialTheme.colorScheme.surfaceVariant,
+                    Color.White, Color.Black, Color.Gray,
+                    MaterialTheme.colorScheme.primary
+                )
+                preview?.let { bmp ->
+                    Box(
+                        modifier = Modifier.fillMaxWidth().height(180.dp)
+                            .clip(MaterialTheme.shapes.medium)
+                            .background(bgColors[previewBg])
+                            .clickable { fullscreenPreview = true }
+                    ) {
+                        Image(
+                            bitmap = bmp.asImageBitmap(),
+                            contentDescription = tex.name,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.padding(vertical = Spacing.s),
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        bgColors.forEachIndexed { i, c ->
+                            Box(
+                                modifier = Modifier.size(22.dp)
+                                    .clip(MaterialTheme.shapes.extraSmall)
+                                    .background(c)
+                                    .border(
+                                        width = 1.dp,
+                                        color = if (previewBg == i) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.outlineVariant
+                                        },
+                                        shape = MaterialTheme.shapes.extraSmall
+                                    )
+                                    .clickable { previewBg = i }
+                            )
+                        }
+                        Text(
+                            "Tap image for fullscreen",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = Spacing.xs)
+                        )
+                    }
+                }
                 val flagText = if (tex.flags.isNotEmpty()) stringResource(R.string.texdb_flag_format, tex.flags.entries.joinToString { "${it.key}=${it.value}" }) else ""
                 Text(
                     stringResource(
@@ -577,62 +596,82 @@ preview?.let { bmp ->
                         tex.pngCrc ?: "-",
                         tex.imgCrc ?: "-",
                         flagText
-                    )
+                    ),
+                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                
+
             }
-Row {
-    TextButton(onClick = { showPngDestPicker = true }) {
-        Text(stringResource(R.string.texdb_export_png))
-    }
-    TextButton(onClick = { showDestPicker = true }) {
-        Text(stringResource(R.string.texdb_extract_raw))
-    }
-}
-val affiliateTarget = tex.flags["affiliate"]
-Row {
-    if (affiliateTarget != null) {
-        TextButton(onClick = {
-            selected = cache?.textures?.firstOrNull {
-                it.name.equals(affiliateTarget, ignoreCase = true)
-            } ?: selected
-        }) { Text(stringResource(R.string.texdb_go_to_original)) }
-    } else {
-        TextButton(onClick = {
-            namePrompt = Triple(context.getString(R.string.texdb_rename_texture_title), tex.name) { newName ->
-                val idx = cache?.textures?.indexOfFirst { it === tex } ?: -1
-                if (idx >= 0) runEngine(context.getString(R.string.texdb_rename_busy)) { dir ->
-                    NativeCore.texdbRenameTexture(dir, idx, newName)
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                TextButton(
+                    onClick = { showPngDestPicker = true },
+                    shape = MaterialTheme.shapes.small
+                ) {
+                    Text(stringResource(R.string.texdb_export_png))
+                }
+                TextButton(
+                    onClick = { showDestPicker = true },
+                    shape = MaterialTheme.shapes.small
+                ) {
+                    Text(stringResource(R.string.texdb_extract_raw))
                 }
             }
-        }) { Text(stringResource(R.string.rename)) }
-        TextButton(onClick = {
-            namePrompt = Triple(context.getString(R.string.texdb_create_alias_title), "${tex.name}_alias") { aliasName ->
-                val idx = cache?.textures?.indexOfFirst { it === tex } ?: -1
-                if (idx >= 0) runEngine(context.getString(R.string.texdb_create_alias_busy)) { dir ->
-                    NativeCore.texdbAddAlias(dir, idx, aliasName)
+            val affiliateTarget = tex.flags["affiliate"]
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                if (affiliateTarget != null) {
+                    TextButton(
+                        onClick = {
+                            selected = cache?.textures?.firstOrNull {
+                                it.name.equals(affiliateTarget, ignoreCase = true)
+                            } ?: selected
+                        },
+                        shape = MaterialTheme.shapes.small
+                    ) { Text(stringResource(R.string.texdb_go_to_original)) }
+                } else {
+                    TextButton(
+                        onClick = {
+                            namePrompt = Triple(context.getString(R.string.texdb_rename_texture_title), tex.name) { newName ->
+                                val idx = cache?.textures?.indexOfFirst { it === tex } ?: -1
+                                if (idx >= 0) runEngine(context.getString(R.string.texdb_rename_busy)) { dir ->
+                                    NativeCore.texdbRenameTexture(dir, idx, newName)
+                                }
+                            }
+                        },
+                        shape = MaterialTheme.shapes.small
+                    ) { Text(stringResource(R.string.rename)) }
+                    TextButton(
+                        onClick = {
+                            namePrompt = Triple(context.getString(R.string.texdb_create_alias_title), "${tex.name}_alias") { aliasName ->
+                                val idx = cache?.textures?.indexOfFirst { it === tex } ?: -1
+                                if (idx >= 0) runEngine(context.getString(R.string.texdb_create_alias_busy)) { dir ->
+                                    NativeCore.texdbAddAlias(dir, idx, aliasName)
+                                }
+                            }
+                        },
+                        shape = MaterialTheme.shapes.small
+                    ) { Text(stringResource(R.string.texdb_create_alias)) }
+                }
+                TextButton(
+                    onClick = { deleteTarget = tex },
+                    shape = MaterialTheme.shapes.small
+                ) {
+                    Text(stringResource(R.string.texdb_delete))
                 }
             }
-        }) { Text(stringResource(R.string.texdb_create_alias)) }
-    }
-    TextButton(onClick = { deleteTarget = tex }) {
-        Text(stringResource(R.string.texdb_delete), color = MaterialTheme.colorScheme.error)
-    }
-}
-                
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End
             ) {
                 Button(
                     onClick = { selected = null },
-                    shape = CircleShape,
+                    shape = MaterialTheme.shapes.small,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.primary,
                         contentColor = MaterialTheme.colorScheme.onPrimary
                     )
                 ) {
-                    Text(stringResource(R.string.texdb_close), fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.texdb_close))
                 }
             }
         }
@@ -649,7 +688,7 @@ Row {
                 val loaded = cache!!
                 scope.launch {
                     try {
-                        val out = File(folderPath, "${tex.name}.bin")
+                        val out = PathGuard.resolveChild(File(folderPath), "${tex.name}.bin")
                         withContext(Dispatchers.IO) { loaded.extractEntry(tex, out) }
                         toast("Entri diekstrak: ${out.name} (${out.length()} byte)")
                     } catch (e: Exception) {
@@ -673,7 +712,7 @@ Row {
                 scope.launch {
                     try {
                         if (bmp == null) throw IllegalStateException(context.getString(R.string.preview_not_available))
-                        val out = File(folderPath, "${tex.name}.png")
+                        val out = PathGuard.resolveChild(File(folderPath), "${tex.name}.png")
                         withContext(Dispatchers.IO) {
                             out.outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
                         }
@@ -790,12 +829,12 @@ Row {
 
     if (showImportSourceSheet) {
         ChoiceSheet(
-            title = "Import Source",
+            title = stringResource(R.string.texdb_import_source_title),
             choices = listOf(
-                SheetChoice("From TXD Archives") {
+                SheetChoice(stringResource(R.string.import_from_txd)) {
                     showTxdPicker = true
                 },
-                SheetChoice("From Images") {
+                SheetChoice(stringResource(R.string.import_from_images)) {
                     showFormatSheet = true
                 }
             ),
@@ -922,6 +961,7 @@ Row {
         FloatingSheet(onDismissRequest = { fullscreenPreview = false }) {
             Box(
                 modifier = Modifier.fillMaxWidth().height(320.dp)
+                    .clip(MaterialTheme.shapes.large)
                     .background(bgColors[previewBg])
                     .clickable { fullscreenPreview = false }
             ) {
@@ -933,20 +973,32 @@ Row {
                 )
             }
             Row(
-                modifier = Modifier.padding(vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                modifier = Modifier.padding(vertical = Spacing.s),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 bgColors.forEachIndexed { i, c ->
                     Box(
-                        modifier = Modifier.size(22.dp).clip(CircleShape)
+                        modifier = Modifier.size(22.dp)
+                            .clip(MaterialTheme.shapes.extraSmall)
                             .background(c)
+                            .border(
+                                width = 1.dp,
+                                color = if (previewBg == i) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.outlineVariant
+                                },
+                                shape = MaterialTheme.shapes.extraSmall
+                            )
                             .clickable { previewBg = i }
                     )
                 }
                 Text(
                     "Tap image to close",
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(start = 4.dp)
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = Spacing.xs)
                 )
             }
         }
@@ -971,103 +1023,131 @@ private fun ImportWizardSheet(
     val reduceChoices = listOf(4096, 2048, 1024, 512, 256, 128)
     FloatingSheet(onDismissRequest = onDismiss) {
         SheetTitle(stringResource(R.string.texdb_import_wizard_title))
-        Spacer(modifier = Modifier.height(8.dp))
-        Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                Text(stringResource(R.string.texdb_existing_texture_label), fontWeight = FontWeight.SemiBold)
-                conflicts.forEachIndexed { index, label ->
-                    Row(modifier = Modifier.clickable { options = options.copy(conflict = index) }) {
-                        RadioButton(
-                            selected = options.conflict == index,
-                            onClick = { options = options.copy(conflict = index) }
-                        )
-                        Text(label, modifier = Modifier.padding(top = 12.dp))
-                    }
-                }
-                if (options.conflict == 2) {
-                    OutlinedTextField(
-                        value = options.siblingModel,
-                        onValueChange = { options = options.copy(siblingModel = it) },
-                        label = { Text(stringResource(R.string.texdb_dff_model_name_label)) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
+        Spacer(modifier = Modifier.height(Spacing.s))
+        Column(
+            modifier = Modifier.verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(Spacing.xs)
+        ) {
+            SectionLabel(stringResource(R.string.texdb_existing_texture_label))
+            conflicts.forEachIndexed { index, label ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { options = options.copy(conflict = index) }
+                        .padding(vertical = Spacing.xs),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    RadioButton(
+                        selected = options.conflict == index,
+                        onClick = { options = options.copy(conflict = index) }
                     )
+                    Text(label, style = MaterialTheme.typography.bodyMedium)
                 }
-                Spacer(modifier = Modifier.height(8.dp))
-                WizardCheckbox(
-                    stringResource(R.string.texdb_wizard_fast_overwrite),
-                    options.fastOverwrite
-                ) { options = options.copy(fastOverwrite = it) }
-                WizardCheckbox(
-                    stringResource(R.string.texdb_wizard_reduce_size),
-                    options.reduceEnabled
-                ) { options = options.copy(reduceEnabled = it) }
-                if (options.reduceEnabled) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        reduceChoices.take(3).forEach { size ->
-                            FilterChip(
-                                selected = options.reduceTo == size,
-                                onClick = { options = options.copy(reduceTo = size) },
-                                label = { Text(stringResource(R.string.texdb_px_format, size)) }
-                            )
-                        }
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        reduceChoices.drop(3).forEach { size ->
-                            FilterChip(
-                                selected = options.reduceTo == size,
-                                onClick = { options = options.copy(reduceTo = size) },
-                                label = { Text(stringResource(R.string.texdb_px_format, size)) }
-                            )
-                        }
+            }
+            if (options.conflict == 2) {
+                OutlinedTextField(
+                    value = options.siblingModel,
+                    onValueChange = { options = options.copy(siblingModel = it) },
+                    label = { Text(stringResource(R.string.texdb_dff_model_name_label)) },
+                    singleLine = true,
+                    shape = MaterialTheme.shapes.small,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+            Spacer(modifier = Modifier.height(Spacing.s))
+            WizardCheckbox(
+                stringResource(R.string.texdb_wizard_fast_overwrite),
+                options.fastOverwrite
+            ) { options = options.copy(fastOverwrite = it) }
+            WizardCheckbox(
+                stringResource(R.string.texdb_wizard_reduce_size),
+                options.reduceEnabled
+            ) { options = options.copy(reduceEnabled = it) }
+            if (options.reduceEnabled) {
+                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                    reduceChoices.take(3).forEach { size ->
+                        FilterChip(
+                            selected = options.reduceTo == size,
+                            onClick = { options = options.copy(reduceTo = size) },
+                            label = {
+                                Text(
+                                    text = stringResource(R.string.texdb_px_format, size),
+                                    style = MaterialTheme.typography.labelMedium
+                                        .copy(fontFeatureSettings = "tnum")
+                                )
+                            },
+                            shape = MaterialTheme.shapes.small
+                        )
                     }
                 }
-                Spacer(modifier = Modifier.height(8.dp))
-                WizardCheckbox(stringResource(R.string.texdb_wizard_camnorm), options.camnorm) { options = options.copy(camnorm = it) }
-                WizardCheckbox(stringResource(R.string.texdb_wizard_hash_check), options.hashCheck) { options = options.copy(hashCheck = it) }
-                WizardCheckbox(stringResource(R.string.texdb_wizard_correct_caps), options.correctCaps) { options = options.copy(correctCaps = it) }
-                WizardCheckbox(stringResource(R.string.texdb_wizard_rle), options.useRle) { options = options.copy(useRle = it) }
-                WizardCheckbox(stringResource(R.string.texdb_wizard_generate_mipmaps), options.genMips) { options = options.copy(genMips = it) }
-                if (options.genMips) {
-                    Text(stringResource(R.string.texdb_mipmap_filter_label), fontWeight = FontWeight.SemiBold)
-                    val filterNames = listOf("Nearest", "Box", "Linear", "Cubic", "Gaussian", "Lanczos4")
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        filterNames.take(3).forEachIndexed { index, label ->
-                            FilterChip(
-                                selected = options.mipFilter == index,
-                                onClick = { options = options.copy(mipFilter = index) },
-                                label = { Text(label) }
-                            )
-                        }
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        filterNames.drop(3).forEachIndexed { i, label ->
-                            val index = i + 3
-                            FilterChip(
-                                selected = options.mipFilter == index,
-                                onClick = { options = options.copy(mipFilter = index) },
-                                label = { Text(label) }
-                            )
-                        }
+                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                    reduceChoices.drop(3).forEach { size ->
+                        FilterChip(
+                            selected = options.reduceTo == size,
+                            onClick = { options = options.copy(reduceTo = size) },
+                            label = {
+                                Text(
+                                    text = stringResource(R.string.texdb_px_format, size),
+                                    style = MaterialTheme.typography.labelMedium
+                                        .copy(fontFeatureSettings = "tnum")
+                                )
+                            },
+                            shape = MaterialTheme.shapes.small
+                        )
                     }
                 }
             }
-        Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(Spacing.s))
+            WizardCheckbox(stringResource(R.string.texdb_wizard_camnorm), options.camnorm) { options = options.copy(camnorm = it) }
+            WizardCheckbox(stringResource(R.string.texdb_wizard_hash_check), options.hashCheck) { options = options.copy(hashCheck = it) }
+            WizardCheckbox(stringResource(R.string.texdb_wizard_correct_caps), options.correctCaps) { options = options.copy(correctCaps = it) }
+            WizardCheckbox(stringResource(R.string.texdb_wizard_rle), options.useRle) { options = options.copy(useRle = it) }
+            WizardCheckbox(stringResource(R.string.texdb_wizard_generate_mipmaps), options.genMips) { options = options.copy(genMips = it) }
+            if (options.genMips) {
+                SectionLabel(stringResource(R.string.texdb_mipmap_filter_label))
+                val filterNames = listOf("Nearest", "Box", "Linear", "Cubic", "Gaussian", "Lanczos4")
+                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                    filterNames.take(3).forEachIndexed { index, label ->
+                        FilterChip(
+                            selected = options.mipFilter == index,
+                            onClick = { options = options.copy(mipFilter = index) },
+                            label = { Text(label) },
+                            shape = MaterialTheme.shapes.small
+                        )
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                    filterNames.drop(3).forEachIndexed { i, label ->
+                        val index = i + 3
+                        FilterChip(
+                            selected = options.mipFilter == index,
+                            onClick = { options = options.copy(mipFilter = index) },
+                            label = { Text(label) },
+                            shape = MaterialTheme.shapes.small
+                        )
+                    }
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(Spacing.l))
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.End,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
-            Spacer(modifier = Modifier.width(8.dp))
+            TextButton(onClick = onDismiss, shape = MaterialTheme.shapes.small) {
+                Text(stringResource(R.string.cancel))
+            }
+            Spacer(modifier = Modifier.width(Spacing.s))
             Button(
                 onClick = { onConfirm(options) },
-                shape = CircleShape,
+                shape = MaterialTheme.shapes.small,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary
                 )
             ) {
-                Text(stringResource(R.string.texdb_import_button), fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.texdb_import_button))
             }
         }
     }
@@ -1075,16 +1155,25 @@ private fun ImportWizardSheet(
 
 @Composable
 private fun WizardCheckbox(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(modifier = Modifier.clickable { onChange(!checked) }) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onChange(!checked) }
+            .padding(vertical = Spacing.xs),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
         Checkbox(checked = checked, onCheckedChange = onChange)
-        Text(label, modifier = Modifier.padding(top = 12.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.padding(start = Spacing.xxs)
+        )
     }
 }
 
 
-/** One cache texture as an ArchiveEntryCard — the same card the TXD editor
- * uses, in both its modes (small list row / large 2-column gallery). The
- * thumbnail is decoded lazily by the Rust engine when the card appears. */
+/** One cache texture in the same stratum row / square slab the TXD editor
+ * uses. The thumbnail is decoded lazily by the Rust engine when it appears. */
 @Composable
 private fun TexdbEntryCard(
     index: Int,
@@ -1100,18 +1189,22 @@ private fun TexdbEntryCard(
         if (bmp == null) bmp = onNeedThumb(index)
     }
     val affiliate = tex.flags["affiliate"]
-    ArchiveEntryCard(
-        title = tex.name,
-        subtitle = if (large) {
-            "${tex.width}×${tex.height}"
-        } else {
-            (if (affiliate != null) "Alias → $affiliate · " else "") +
+    if (large) {
+        TextureSlab(
+            title = tex.name,
+            meta = "${tex.width}×${tex.height}",
+            bitmap = bmp,
+            onClick = onClick,
+            onLongClick = {}
+        )
+    } else {
+        ArchiveStrataRow(
+            title = tex.name,
+            meta = (if (affiliate != null) "Alias → $affiliate · " else "") +
                 "${tex.width}×${tex.height} · ${tex.size / 1024} KB" +
-                if (tex.hasMipmaps) " · mipmap" else ""
-        },
-        bitmap = bmp,
-        isLargeImage = large,
-        onClick = onClick,
-        onLongClick = {}
-    )
+                if (tex.hasMipmaps) " · mipmap" else "",
+            onClick = onClick,
+            onLongClick = {}
+        )
+    }
 }

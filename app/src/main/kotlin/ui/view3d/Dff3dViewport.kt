@@ -1,32 +1,31 @@
 package com.onlasdan.studio.ui.view3d
 
 import android.opengl.GLSurfaceView
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.onlasdan.studio.R
+import com.onlasdan.studio.ui.theme.Spacing
 
 enum class TouchInteractionMode {
-    ROTATE, // Drag memutar objek
-    PAN     // Drag menggeser posisi objek
+    ROTATE,
+    PAN
 }
 
 /**
- * 3D Viewport Composable dengan tombol mode jelas (Putar vs Geser), tombol Zoom (+ / -), dan tombol Reset.
+ * GL viewport with overlaid interaction-mode, zoom, wireframe and reset
+ * controls.
  */
 @Composable
 fun Dff3dViewport(
@@ -56,10 +55,15 @@ fun Dff3dViewport(
         renderer.wireframe = wireframe
     }
 
+    val overlayColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.92f)
+    val overlayContent = MaterialTheme.colorScheme.onSurface
+    val activeContainer = MaterialTheme.colorScheme.secondaryContainer
+    val activeContent = MaterialTheme.colorScheme.onSecondaryContainer
+
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(Color(0xFF161619))
+            .background(MaterialTheme.colorScheme.surfaceContainerLowest)
             .pointerInput(activeMode) {
                 detectDragGestures { change, dragAmount ->
                     change.consume()
@@ -96,22 +100,19 @@ fun Dff3dViewport(
             }
         )
 
-        // Bar Mode Kontrol Atas Tengah: [Putar Objek] | [Geser Objek]
         Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
-            tonalElevation = 6.dp,
-            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            shape = MaterialTheme.shapes.medium,
+            color = overlayColor,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .padding(top = 16.dp)
+                .padding(top = Spacing.l)
         ) {
             Row(
-                modifier = Modifier.padding(4.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.padding(Spacing.xs),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Tombol Mode Putar
                 FilterChip(
                     selected = activeMode == TouchInteractionMode.ROTATE,
                     onClick = { activeMode = TouchInteractionMode.ROTATE },
@@ -122,11 +123,10 @@ fun Dff3dViewport(
                             modifier = Modifier.size(18.dp)
                         )
                     },
-                    label = { Text(stringResource(R.string.viewport_rotate_object), fontWeight = FontWeight.SemiBold) },
-                    shape = RoundedCornerShape(12.dp)
+                    label = { Text(stringResource(R.string.viewport_rotate_object)) },
+                    shape = MaterialTheme.shapes.small
                 )
 
-                // Tombol Mode Geser
                 FilterChip(
                     selected = activeMode == TouchInteractionMode.PAN,
                     onClick = { activeMode = TouchInteractionMode.PAN },
@@ -137,58 +137,55 @@ fun Dff3dViewport(
                             modifier = Modifier.size(18.dp)
                         )
                     },
-                    label = { Text(stringResource(R.string.viewport_pan_object), fontWeight = FontWeight.SemiBold) },
-                    shape = RoundedCornerShape(12.dp)
+                    label = { Text(stringResource(R.string.viewport_pan_object)) },
+                    shape = MaterialTheme.shapes.small
                 )
             }
         }
 
-        // Panel Tombol Aksi Kanan (Zoom +, Zoom -, Wireframe, Reset)
         Column(
             modifier = Modifier
                 .align(Alignment.CenterEnd)
-                .padding(end = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+                .padding(end = Spacing.m),
+            verticalArrangement = Arrangement.spacedBy(Spacing.s),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Zoom In (+)
             FilledTonalIconButton(
                 onClick = { scale = (scale * 1.25f).coerceAtMost(8.0f) },
-                shape = CircleShape,
+                shape = MaterialTheme.shapes.small,
                 colors = IconButtonDefaults.filledTonalIconButtonColors(
-                    containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f)
+                    containerColor = overlayColor,
+                    contentColor = overlayContent
                 )
             ) {
                 Icon(Icons.Outlined.ZoomIn, contentDescription = stringResource(R.string.viewport_zoom_in))
             }
 
-            // Zoom Out (-)
             FilledTonalIconButton(
                 onClick = { scale = (scale * 0.8f).coerceAtLeast(0.2f) },
-                shape = CircleShape,
+                shape = MaterialTheme.shapes.small,
                 colors = IconButtonDefaults.filledTonalIconButtonColors(
-                    containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f)
+                    containerColor = overlayColor,
+                    contentColor = overlayContent
                 )
             ) {
                 Icon(Icons.Outlined.ZoomOut, contentDescription = stringResource(R.string.viewport_zoom_out))
             }
 
-            // Wireframe toggle
             FilledTonalIconButton(
                 onClick = { wireframe = !wireframe },
-                shape = CircleShape,
+                shape = MaterialTheme.shapes.small,
                 colors = IconButtonDefaults.filledTonalIconButtonColors(
-                    containerColor = if (wireframe) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface.copy(alpha = 0.9f)
+                    containerColor = if (wireframe) activeContainer else overlayColor,
+                    contentColor = if (wireframe) activeContent else overlayContent
                 )
             ) {
                 Icon(
                     imageVector = if (wireframe) Icons.Outlined.ViewInAr else Icons.Outlined.GridOn,
-                    contentDescription = stringResource(R.string.viewport_toggle_wireframe),
-                    tint = if (wireframe) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                    contentDescription = stringResource(R.string.viewport_toggle_wireframe)
                 )
             }
 
-            // Reset Posisi & Rotasi
             FilledTonalIconButton(
                 onClick = {
                     rotX = -20f
@@ -197,44 +194,53 @@ fun Dff3dViewport(
                     panX = 0f
                     panY = 0f
                 },
-                shape = CircleShape,
+                shape = MaterialTheme.shapes.small,
                 colors = IconButtonDefaults.filledTonalIconButtonColors(
-                    containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f)
+                    containerColor = overlayColor,
+                    contentColor = overlayContent
                 )
             ) {
                 Icon(Icons.Outlined.Refresh, contentDescription = stringResource(R.string.viewport_reset_camera))
             }
         }
 
-        // Petunjuk & Ringkasan Mesh Bawah
         Column(
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .padding(start = 12.dp, bottom = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+                .padding(start = Spacing.m, bottom = Spacing.m),
+            verticalArrangement = Arrangement.spacedBy(Spacing.xs)
         ) {
             Surface(
-                shape = RoundedCornerShape(8.dp),
-                color = Color.Black.copy(alpha = 0.75f)
+                shape = MaterialTheme.shapes.small,
+                color = overlayColor
             ) {
                 Text(
-                    text = if (activeMode == TouchInteractionMode.ROTATE) stringResource(R.string.viewport_hint_rotate) else stringResource(R.string.viewport_hint_pan),
+                    text = if (activeMode == TouchInteractionMode.ROTATE) {
+                        stringResource(R.string.viewport_hint_rotate)
+                    } else {
+                        stringResource(R.string.viewport_hint_pan)
+                    },
                     style = MaterialTheme.typography.labelSmall,
-                    color = Color.White.copy(alpha = 0.9f),
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    color = overlayContent,
+                    modifier = Modifier.padding(horizontal = Spacing.s, vertical = Spacing.xs)
                 )
             }
 
             if (mesh != null) {
                 Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = Color.Black.copy(alpha = 0.6f)
+                    shape = MaterialTheme.shapes.small,
+                    color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.85f)
                 ) {
                     Text(
-                        text = stringResource(R.string.viewport_mesh_summary, mesh.vertexCount, mesh.indexCount / 3, (scale * 100).toInt()),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color.White.copy(alpha = 0.75f),
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        text = stringResource(
+                            R.string.viewport_mesh_summary,
+                            mesh.vertexCount,
+                            mesh.indexCount / 3,
+                            (scale * 100).toInt()
+                        ),
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = Spacing.s, vertical = Spacing.xs)
                     )
                 }
             }

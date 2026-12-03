@@ -27,6 +27,7 @@ object NativeCore {
     ): String?
     private external fun nativeTexdbRebuildCache(dir: String): String?
     private external fun nativeTexdbTexturePixels(dir: String, index: Int): IntArray?
+    private external fun nativeTexdbTextureThumb(dir: String, index: Int, maxDim: Int): IntArray?
     private external fun nativeTexdbCheckDff(dir: String, dffPath: String): String?
     private external fun nativeTexdbDeleteTextures(dir: String, indices: IntArray): String?
     private external fun nativeTexdbRenameTexture(dir: String, index: Int, newName: String): String?
@@ -39,6 +40,7 @@ object NativeCore {
     private external fun nativeImgList(path: String, dir: String?): Array<String>?
     private external fun nativeImgCreate(path: String, version: Int, dir: String?): String?
     private external fun nativeImgExtract(path: String, dir: String?, index: Int, dest: String): String?
+    private external fun nativeImgExtractMany(path: String, dir: String?, indices: IntArray, dests: Array<String>): String?
     private external fun nativeImgAdd(path: String, dir: String?, filePath: String, entryName: String?): String?
     private external fun nativeImgReplace(path: String, dir: String?, index: Int, filePath: String): String?
     private external fun nativeImgDelete(path: String, dir: String?, indices: IntArray): String?
@@ -51,6 +53,7 @@ object NativeCore {
     private external fun nativeTxdUpdateProperties(path: String, index: Int, maskName: String, filterFlags: Int): String?
     private external fun nativeTxdImportFromTxd(destPath: String, sourcePath: String, policy: Int): String?
     private external fun nativeTxdTexturePixels(path: String, index: Int): IntArray?
+    private external fun nativeTxdTextureThumb(path: String, index: Int, maxDim: Int): IntArray?
     private external fun nativeTxdReplaceTextures(
         path: String, indices: IntArray, pixelsList: Array<IntArray>,
         widths: IntArray, heights: IntArray, asDxt1Mode: Int,
@@ -158,6 +161,21 @@ object NativeCore {
     fun texdbTexturePixels(dir: String, index: Int): IntArray? = if (isAvailable) {
         try {
             nativeTexdbTexturePixels(dir, index)
+        } catch (_: Throwable) {
+            null
+        }
+    } else {
+        null
+    }
+
+    /**
+     * [width, height, ARGB...] of one cache texture reduced inside native code
+     * to fit [maxDim]. Use for list/grid thumbnails: the full-resolution path
+     * hands the Java heap a multi-megabyte array the card never needs.
+     */
+    fun texdbTextureThumb(dir: String, index: Int, maxDim: Int): IntArray? = if (isAvailable) {
+        try {
+            nativeTexdbTextureThumb(dir, index, maxDim)
         } catch (_: Throwable) {
             null
         }
@@ -292,6 +310,17 @@ object NativeCore {
         null
     }
 
+    /** Extracts many (index, destination) pairs with one archive open in Rust. */
+    fun imgExtractMany(path: String, dir: String?, indices: IntArray, dests: Array<String>): String? = if (isAvailable) {
+        try {
+            nativeImgExtractMany(path, dir, indices, dests)
+        } catch (_: Throwable) {
+            null
+        }
+    } else {
+        null
+    }
+
     fun imgAdd(path: String, dir: String?, filePath: String, entryName: String?): String? = if (isAvailable) {
         try {
             nativeImgAdd(path, dir, filePath, entryName)
@@ -368,6 +397,21 @@ object NativeCore {
     fun txdTexturePixels(path: String, index: Int): IntArray? = if (isAvailable) {
         try {
             nativeTxdTexturePixels(path, index)
+        } catch (_: Throwable) {
+            null
+        }
+    } else {
+        null
+    }
+
+    /**
+     * [width, height, ARGB...] of one TXD texture reduced inside native code
+     * to fit [maxDim]. Use for list/grid thumbnails; full-resolution pixels
+     * stay reserved for the detail view and texture export.
+     */
+    fun txdTextureThumb(path: String, index: Int, maxDim: Int): IntArray? = if (isAvailable) {
+        try {
+            nativeTxdTextureThumb(path, index, maxDim)
         } catch (_: Throwable) {
             null
         }
@@ -524,7 +568,7 @@ object NativeCore {
         null
     }
 
-    /** Whole-game texture audit (missing/unused) over a game files/ folder. */
+    /** Whole-game texture audit (missing/unused) over a GTA files/ folder. */
     fun gameAudit(filesDir: String): String? = if (isAvailable) {
         try {
             nativeGameAudit(filesDir)

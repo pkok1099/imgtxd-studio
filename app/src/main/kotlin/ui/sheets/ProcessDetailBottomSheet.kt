@@ -2,8 +2,6 @@ package com.onlasdan.studio.ui.sheets
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Cancel
 import androidx.compose.material3.*
@@ -12,14 +10,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.onlasdan.studio.R
 import com.onlasdan.studio.process.AppProcess
 import com.onlasdan.studio.process.ProcessStatus
 import com.onlasdan.studio.ui.FloatingSheet
 import com.onlasdan.studio.ui.components.ConfirmSheet
+import com.onlasdan.studio.ui.theme.Spacing
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -38,26 +35,24 @@ fun ProcessDetailBottomSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(bottom = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .padding(bottom = Spacing.s),
+            verticalArrangement = Arrangement.spacedBy(Spacing.l)
         ) {
             Column {
                 Text(
                     text = process.title,
                     style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
                     text = process.targetFile,
-                    style = MaterialTheme.typography.bodySmall,
-                    fontFamily = FontFamily.Monospace,
+                    style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
 
             Card(
-                shape = RoundedCornerShape(20.dp),
+                shape = MaterialTheme.shapes.medium,
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 modifier = Modifier.fillMaxWidth()
@@ -65,8 +60,8 @@ fun ProcessDetailBottomSheet(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                        .padding(Spacing.l),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.m)
                 ) {
                     val pct = (process.progress * 100).toInt()
                     Row(
@@ -81,9 +76,7 @@ fun ProcessDetailBottomSheet(
                         )
                         Text(
                             text = "$pct%",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
                             color = MaterialTheme.colorScheme.primary
                         )
                     }
@@ -93,7 +86,7 @@ fun ProcessDetailBottomSheet(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(8.dp)
-                            .clip(CircleShape),
+                            .clip(MaterialTheme.shapes.extraSmall),
                         color = MaterialTheme.colorScheme.primary,
                         trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
                     )
@@ -101,30 +94,31 @@ fun ProcessDetailBottomSheet(
                     if (process.total > 0) {
                         Text(
                             text = stringResource(R.string.step_current_of_total, process.current, process.total),
-                            style = MaterialTheme.typography.bodySmall,
-                            fontFamily = FontFamily.Monospace,
+                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
             }
 
-            // Tombol Batalkan Proses
             if (process.status == ProcessStatus.RUNNING || process.status == ProcessStatus.QUEUED) {
                 OutlinedButton(
                     onClick = { showConfirmCancel = true },
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp),
-                    shape = CircleShape,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.6f)),
+                    shape = MaterialTheme.shapes.small,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     colors = ButtonDefaults.outlinedButtonColors(
-                        contentColor = MaterialTheme.colorScheme.error
+                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 ) {
                     Icon(Icons.Outlined.Cancel, contentDescription = null, modifier = Modifier.size(20.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.cancel_process), fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.width(Spacing.s))
+                    Text(
+                        text = stringResource(R.string.cancel_process),
+                        style = MaterialTheme.typography.labelLarge
+                    )
                 }
             }
         }

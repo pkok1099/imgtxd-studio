@@ -3,6 +3,7 @@ package com.onlasdan.studio.util
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -17,22 +18,32 @@ import java.io.File
 
 enum class WindowMode(val title: String, val description: String) {
     PER_FEATURE(
-        title = "Per Fitur (Default)",
+        title = "Per fitur (default)",
         description = "At most 1 IMG window and 1 TXD window. New files reuse the existing window. IMG and TXD sit side by side as two cards in Recent Apps."
     ),
     PER_FILE(
-        title = "Per File",
+        title = "Per file",
         description = "Each file opens in its own window (multiple document cards in Recent Apps, like browser tabs)."
     ),
     SINGLE_WINDOW(
-        title = "Single Window",
+        title = "Single window",
         description = "All files and textures open inside the same app window (classic behavior)."
     )
 }
 
 enum class TxdViewMode(val title: String) {
-    SMALL("Gambar Kecil"),
-    LARGE("Gambar Besar")
+    SMALL("Gambar kecil"),
+    LARGE("Gambar besar")
+}
+
+/**
+ * Lembaran Naik keeps the vermilion field in both themes; only the sheet and
+ * its text change. DARK is the default so an existing install keeps the app's
+ * previous always-dark behaviour until the user picks Terang.
+ */
+enum class ThemeMode(val title: String) {
+    LIGHT("Terang"),
+    DARK("Gelap")
 }
 
 enum class TxdBgColor(val label: String, val argb: Long) {
@@ -63,6 +74,8 @@ object AppSettings {
     private val KEY_WINDOW_MODE = stringPreferencesKey("window_mode")
     private val KEY_TXD_VIEW_MODE = stringPreferencesKey("txd_view_mode")
     private val KEY_TXD_BG_COLOR = stringPreferencesKey("txd_bg_color")
+    private val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
+    private val KEY_DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
     private val KEY_RECENT_FILES = stringPreferencesKey("recent_files_json")
     private val KEY_LAST_FILE_DIR = stringPreferencesKey("picker_last_file_dir")
     private val KEY_LAST_FOLDER_DIR = stringPreferencesKey("picker_last_folder_dir")
@@ -77,6 +90,16 @@ object AppSettings {
 
     @Volatile
     var cachedTxdBgColor: TxdBgColor = TxdBgColor.DEFAULT
+        private set
+
+    @Volatile
+    var cachedThemeMode: ThemeMode = ThemeMode.DARK
+        private set
+
+    // Dynamic color (Material You) is ON by default: the app follows the
+    // wallpaper colours. Off keeps the fixed Lembaran Naik vermilion field.
+    @Volatile
+    var cachedDynamicColor: Boolean = true
         private set
 
     @Volatile
@@ -105,6 +128,16 @@ object AppSettings {
         CoroutineScope(Dispatchers.IO).launch {
             getTxdBgColorFlow(context).collect { color ->
                 cachedTxdBgColor = color
+            }
+        }
+        CoroutineScope(Dispatchers.IO).launch {
+            getThemeModeFlow(context).collect { mode ->
+                cachedThemeMode = mode
+            }
+        }
+        CoroutineScope(Dispatchers.IO).launch {
+            getDynamicColorFlow(context).collect { enabled ->
+                cachedDynamicColor = enabled
             }
         }
         CoroutineScope(Dispatchers.IO).launch {
@@ -206,6 +239,37 @@ object AppSettings {
         cachedTxdBgColor = color
         context.appDataStore.edit { preferences ->
             preferences[KEY_TXD_BG_COLOR] = color.name
+        }
+    }
+
+    fun getThemeModeFlow(context: Context): Flow<ThemeMode> {
+        return context.appDataStore.data.map { preferences ->
+            val modeStr = preferences[KEY_THEME_MODE] ?: ThemeMode.DARK.name
+            try {
+                ThemeMode.valueOf(modeStr)
+            } catch (e: Exception) {
+                ThemeMode.DARK
+            }
+        }
+    }
+
+    suspend fun setThemeMode(context: Context, mode: ThemeMode) {
+        cachedThemeMode = mode
+        context.appDataStore.edit { preferences ->
+            preferences[KEY_THEME_MODE] = mode.name
+        }
+    }
+
+    fun getDynamicColorFlow(context: Context): Flow<Boolean> {
+        return context.appDataStore.data.map { preferences ->
+            preferences[KEY_DYNAMIC_COLOR] ?: true
+        }
+    }
+
+    suspend fun setDynamicColor(context: Context, enabled: Boolean) {
+        cachedDynamicColor = enabled
+        context.appDataStore.edit { preferences ->
+            preferences[KEY_DYNAMIC_COLOR] = enabled
         }
     }
 

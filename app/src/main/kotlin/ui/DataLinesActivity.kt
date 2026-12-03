@@ -9,9 +9,10 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -25,10 +26,11 @@ import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material.icons.outlined.Upload
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -38,19 +40,22 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import com.onlasdan.studio.R
 import com.onlasdan.studio.core.NativeCore
 import com.onlasdan.studio.util.ShizukuManager
 import com.onlasdan.studio.ui.framework.ContextualDockItem
+import com.onlasdan.studio.ui.framework.DockTrailingSpace
 import com.onlasdan.studio.ui.framework.ToolPageScaffold
+import com.onlasdan.studio.ui.framework.dockInsetBottom
 import com.onlasdan.studio.ui.components.BusySheet
 import com.onlasdan.studio.ui.theme.ImgToolTheme
+import com.onlasdan.studio.ui.theme.Spacing
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -134,7 +139,6 @@ private fun parseEnginePlan(wire: String?): EnginePlan? {
 private suspend fun enginePlan(fileText: String, pasted: String): EnginePlan? =
     withContext(Dispatchers.IO) { parseEnginePlan(NativeCore.dataLinesPlan(fileText, pasted)) }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun DataLinesScreen(sourcePath: String?, isShizuku: Boolean, onBack: () -> Unit) {
     val context = LocalContext.current
@@ -172,7 +176,7 @@ private fun DataLinesScreen(sourcePath: String?, isShizuku: Boolean, onBack: () 
             busyText = context.getString(R.string.datalines_copying_busy)
             val dest = File(context.cacheDir, "data_stage/${src.name}")
             dest.parentFile?.mkdirs()
-            val (code, _) = ShizukuManager.exec("cp \"$sourcePath\" \"${dest.absolutePath}\"")
+            val (code, _) = ShizukuManager.exec("cp ${ShizukuManager.shellQuote(sourcePath)} ${ShizukuManager.shellQuote(dest.absolutePath)}")
             busyText = null
             if (code != 0) {
                 error = context.getString(R.string.datalines_shizuku_copy_failed, code)
@@ -231,7 +235,7 @@ private fun DataLinesScreen(sourcePath: String?, isShizuku: Boolean, onBack: () 
         val to = originalPath ?: return
         busyText = context.getString(R.string.datalines_applying_busy)
         scope.launch {
-            val (code, _) = ShizukuManager.exec("cp \"$from\" \"$to\"")
+            val (code, _) = ShizukuManager.exec("cp ${ShizukuManager.shellQuote(from)} ${ShizukuManager.shellQuote(to)}")
             busyText = null
             if (code == 0) toast(context.getString(R.string.datalines_applied_success))
             else toast(context.getString(R.string.datalines_apply_failed, code))
@@ -282,17 +286,67 @@ private fun DataLinesScreen(sourcePath: String?, isShizuku: Boolean, onBack: () 
         Column(
             modifier = Modifier.fillMaxSize().padding(padding)
                 .verticalScroll(rememberScrollState())
-                .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 108.dp)
+                .padding(start = Spacing.l, end = Spacing.l, top = Spacing.l, bottom = dockInsetBottom() + DockTrailingSpace),
+            verticalArrangement = Arrangement.spacedBy(Spacing.l)
         ) {
             when {
-                error != null -> Text(stringResource(R.string.datalines_cant_open_file, error!!))
-                localPath == null -> CircularProgressIndicator()
-                else -> {
-                    Text(
-                        stringResource(R.string.datalines_target_info, File(localPath!!).name, fileLineCount) +
-                            if (sectioned) stringResource(R.string.datalines_section_warn) else ""
+                error != null -> DataLinesMessageCard(
+                    stringResource(R.string.datalines_cant_open_file, error!!)
+                )
+                localPath == null -> Box(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator(
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
                     )
-                    Spacer(modifier = Modifier.height(12.dp))
+                }
+                else -> {
+                    val targetName = File(localPath!!).name
+                    Surface(
+                        shape = MaterialTheme.shapes.medium,
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(Spacing.l),
+                            verticalArrangement = Arrangement.spacedBy(Spacing.s)
+                        ) {
+                            Text(
+                                text = stringResource(
+                                    R.string.datalines_target_info,
+                                    targetName,
+                                    fileLineCount
+                                ),
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontFeatureSettings = "tnum"
+                                ),
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            if (sectioned) {
+                                Surface(
+                                    shape = MaterialTheme.shapes.small,
+                                    color = MaterialTheme.colorScheme.tertiaryContainer
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.datalines_section_warn)
+                                            .trim()
+                                            .removePrefix("·")
+                                            .trim(),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                        modifier = Modifier.padding(
+                                            horizontal = Spacing.m,
+                                            vertical = Spacing.s
+                                        )
+                                    )
+                                }
+                            }
+                        }
+                    }
+
                     val clipboardManager = LocalClipboardManager.current
                     OutlinedTextField(
                         value = pasted,
@@ -307,16 +361,31 @@ private fun DataLinesScreen(sourcePath: String?, isShizuku: Boolean, onBack: () 
                             }) {
                                 Icon(
                                     imageVector = Icons.Outlined.ContentPaste,
-                                    contentDescription = "Paste from Clipboard"
+                                    contentDescription = "Paste from clipboard"
                                 )
                             }
                         },
                         modifier = Modifier.fillMaxWidth().height(180.dp),
-                        textStyle = androidx.compose.ui.text.TextStyle(fontFamily = FontFamily.Monospace)
+                        shape = MaterialTheme.shapes.small,
+                        textStyle = MaterialTheme.typography.labelLarge
                     )
+
                     plan?.let {
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Text(it, fontFamily = FontFamily.Monospace)
+                        Surface(
+                            shape = MaterialTheme.shapes.medium,
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = it,
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontFeatureSettings = "tnum"
+                                ),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.padding(Spacing.l)
+                            )
+                        }
                     }
                 }
             }
@@ -325,5 +394,22 @@ private fun DataLinesScreen(sourcePath: String?, isShizuku: Boolean, onBack: () 
 
     if (busyText != null) {
         BusySheet(busyText!!)
+    }
+}
+
+@Composable
+private fun DataLinesMessageCard(text: String) {
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.errorContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.4f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onErrorContainer,
+            modifier = Modifier.padding(Spacing.l)
+        )
     }
 }

@@ -24,6 +24,20 @@ object ShizukuManager {
 
     const val SHIZUKU_REQUEST_CODE = Constants.RequestCode.SHIZUKU_PERMISSION
 
+    // A single copyToLocal stream is capped at 2 GiB: GTA mobile IMG archives are
+    // large (hundreds of MB) but bounded, and the cap rejects endless sources
+    // such as device nodes without needing a timeout thread.
+    private const val MAX_COPY_BYTES = 2L * 1024 * 1024 * 1024
+
+    // Aggregate cap for the staging directory: retained cache copies share
+    // /data with the rest of the device, so several concurrent copies must not
+    // grow without a ceiling.
+    private const val MAX_DEST_DIR_BYTES = 4L * 1024 * 1024 * 1024
+
+    // Upper bound for the directory scan behind the aggregate check, keeping it
+    // cheap on a cache directory that already holds many files.
+    private const val MAX_DIR_SCAN_ENTRIES = 4096
+
     private val newProcessMethod: Method? by lazy {
         try {
             val method = Shizuku::class.java.getDeclaredMethod(
@@ -189,25 +203,82 @@ object ShizukuManager {
     }
 
     /**
+     * Sums regular-file sizes under [dir], visiting at most [MAX_DIR_SCAN_ENTRIES]
+     * entries so the aggregate bound check stays cheap on large cache directories.
+     */
+    private fun directoryUsage(dir: File?): Long {
+        if (dir == null) return 0L
+        val pending = ArrayDeque<File>()
+        pending.addLast(dir)
+        var total = 0L
+        var visited = 0
+        while (pending.isNotEmpty() && visited < MAX_DIR_SCAN_ENTRIES) {
+            val children = pending.removeFirst().listFiles() ?: continue
+            for (child in children) {
+                if (visited >= MAX_DIR_SCAN_ENTRIES) break
+                visited++
+                if (child.isDirectory) {
+                    pending.addLast(child)
+                } else if (child.isFile) {
+                    total += child.length()
+                }
+            }
+        }
+        return total
+    }
+
+    /**
      * Copies a file from a Shizuku-restricted path to a local destination file using high-throughput 256KB buffer.
      *
      * The transfer is staged into a sibling temp file and renamed into place only
      * after `cat` exits cleanly, so a failed/interrupted copy can never leave a
      * truncated file at the destination that callers then consume as valid.
+     * The source must be a regular file of bounded size, and the stream itself is
+     * counted, so a caller-chosen path cannot drain shared storage indefinitely.
+     * Bytes stream through this process because a shell-UID (2000) Shizuku
+     * cannot write the app-private cache directories these copies land in.
      */
     suspend fun copyToLocal(sourceRestrictedPath: String, destLocalFile: File): Boolean = withContext(Dispatchers.IO) {
         AppIntegrity.verifyOrThrow()
         if (!hasPermission()) return@withContext false
+        // Only regular files: reject directories, FIFOs and device nodes (e.g. /dev/zero).
+        // One shell process for both checks (`test -f` then `wc -c`) instead of two;
+        // wc runs only after `test -f` succeeds, so its output is safe to parse as the size.
+        val quotedSource = shellQuote(sourceRestrictedPath)
+        val (probeExit, probeOutput) = exec("test -f $quotedSource && wc -c < $quotedSource")
+        if (probeExit != 0) return@withContext false
+        // Bound-check the declared size before opening the stream so oversized
+        // files are rejected without allocating or writing anything.
+        val sourceSize = probeOutput.trim().toLongOrNull()
+        if (sourceSize == null || sourceSize <= 0 || sourceSize > MAX_COPY_BYTES) return@withContext false
+        val existing = directoryUsage(destLocalFile.parentFile)
+        if (existing + sourceSize > MAX_DEST_DIR_BYTES) return@withContext false
         val staging = File(destLocalFile.parentFile, destLocalFile.name + ".staging" + System.nanoTime())
+        var process: Process? = null
         try {
             destLocalFile.parentFile?.mkdirs()
             // shellQuote prevents command injection via a crafted sourceRestrictedPath
             // (e.g. one coming from an exported VIEW intent).
-            val process = newProcess(arrayOf("sh", "-c", "cat ${shellQuote(sourceRestrictedPath)}"))
+            val child = newProcess(arrayOf("sh", "-c", "cat ${shellQuote(sourceRestrictedPath)}"))
+            process = child
+            var written = 0L
             staging.outputStream().use { out ->
-                process.inputStream.copyTo(out, bufferSize = 256 * 1024)
+                child.inputStream.use { input ->
+                    val buffer = ByteArray(256 * 1024)
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        written += read
+                        if (written > MAX_COPY_BYTES) {
+                            child.destroy()
+                            staging.delete()
+                            return@withContext false
+                        }
+                        out.write(buffer, 0, read)
+                    }
+                }
             }
-            val exitCode = process.waitFor()
+            val exitCode = child.waitFor()
             val ok = exitCode == 0 && staging.exists() && staging.length() > 0
             if (!ok) {
                 staging.delete()
@@ -222,6 +293,7 @@ object ShizukuManager {
             moved
         } catch (e: Throwable) {
             e.printStackTrace()
+            process?.destroy()
             staging.delete()
             false
         }

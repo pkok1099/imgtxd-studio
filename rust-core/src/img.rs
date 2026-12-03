@@ -1,4 +1,4 @@
-//! .img archive (VER1 + VER2) — faithful port of the Kotlin `ImgArchive`
+//! GTA .img archive (VER1 + VER2) — faithful port of the Kotlin `ImgArchive`
 //! and `ImgEntry`.
 //!
 //! Layout: 2048-byte sectors; 32-byte directory entries
@@ -377,6 +377,76 @@ impl ImgArchive {
         Ok(())
     }
 
+    /// Extracts many `(index, destination)` pairs in one call. Every index is
+    /// validated before a file is touched, then entries are copied on up to 8
+    /// threads, one open handle and one 1 MiB buffer per worker (`pread` never
+    /// moves a shared cursor). The first I/O error aborts the remaining jobs
+    /// and is returned; files already written stay on disk.
+    pub fn extract_many(&self, jobs: &[(usize, PathBuf)]) -> io::Result<usize> {
+        for (idx, _) in jobs {
+            if *idx >= self.entries.len() {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    format!(
+                        "entry index {idx} out of range ({} entries)",
+                        self.entries.len()
+                    ),
+                ));
+            }
+        }
+        let workers = std::thread::available_parallelism()
+            .map(|p| p.get())
+            .unwrap_or(1)
+            .clamp(1, 8)
+            .min(jobs.len());
+        if workers <= 1 {
+            for (idx, dest) in jobs {
+                self.extract(&self.entries[*idx], dest)?;
+            }
+            return Ok(jobs.len());
+        }
+        let file_len = std::fs::metadata(&self.img_file)?.len();
+        let failed = std::sync::atomic::AtomicBool::new(false);
+        let first_error: std::sync::Mutex<Option<io::Error>> = std::sync::Mutex::new(None);
+        let chunk = jobs.len().div_ceil(workers);
+        std::thread::scope(|s| {
+            for band in jobs.chunks(chunk) {
+                let entries = &self.entries;
+                let img_file = &self.img_file;
+                let failed = &failed;
+                let first_error = &first_error;
+                s.spawn(move || {
+                    use std::sync::atomic::Ordering;
+                    let src = match File::open(img_file) {
+                        Ok(f) => f,
+                        Err(e) => {
+                            *first_error.lock().unwrap() = Some(e);
+                            failed.store(true, Ordering::Relaxed);
+                            return;
+                        }
+                    };
+                    let mut buf = vec![0u8; 1024 * 1024];
+                    for (idx, dest) in band {
+                        if failed.load(Ordering::Relaxed) {
+                            return;
+                        }
+                        if let Err(e) =
+                            extract_entry_buffered(&src, &entries[*idx], dest, file_len, &mut buf)
+                        {
+                            *first_error.lock().unwrap() = Some(e);
+                            failed.store(true, Ordering::Relaxed);
+                            return;
+                        }
+                    }
+                });
+            }
+        });
+        match first_error.into_inner().unwrap() {
+            Some(e) => Err(e),
+            None => Ok(jobs.len()),
+        }
+    }
+
     /// Copies up to `size` bytes src -> dst through a large scratch buffer
     /// (same EOF-tolerant semantics as `io::copy(take(size))`).
     fn copy_up_to(src: &mut File, dst: &mut File, mut size: u64, buf: &mut [u8]) -> io::Result<()> {
@@ -487,8 +557,67 @@ impl ImgArchive {
         self.write_dir()
     }
 
+    /// Opens a reusable reader for entry payloads (one file handle for many
+    /// reads instead of `read_entry_bytes`' open-per-entry).
+    pub fn reader(&self) -> io::Result<ImgReader> {
+        Ok(ImgReader {
+            file: File::open(&self.img_file)?,
+        })
+    }
+
+    /// True when entries are already laid out contiguously in directory
+    /// order, starting immediately after the header. Returns the end sector.
+    fn packed_end_sector(&self, header_sectors: u64) -> Option<u64> {
+        let mut cursor = header_sectors;
+        for e in &self.entries {
+            if e.offset_sectors as u64 != cursor {
+                return None;
+            }
+            cursor = cursor.checked_add(e.size_sectors as u64)?;
+            if cursor > u32::MAX as u64 {
+                return None;
+            }
+        }
+        Some(cursor)
+    }
+
     /// Repacks all entries contiguously into a temp file, swaps it in, rewrites the directory.
     pub fn rebuild(&mut self) -> io::Result<()> {
+        let header_bytes = if self.version == ImgVersion::Ver2 {
+            self.ver2_header_size()
+        } else {
+            0
+        };
+        let header_sectors = header_bytes.div_ceil(SECTOR_SIZE);
+        let file_len = std::fs::metadata(&self.img_file)?.len();
+        // Fast path: the archive is already packed (no gaps, directory order
+        // == physical order). Rebuilding it is then a no-op for the payload;
+        // only the directory and the unused header padding need rewriting.
+        // This turns the common "defragment an already packed archive" case
+        // from a full 283 MB read+write into a few header writes.
+        if let Some(end_sector) = self.packed_end_sector(header_sectors) {
+            let target_len = end_sector * SECTOR_SIZE;
+            if file_len >= target_len {
+                if self.version == ImgVersion::Ver2 && header_bytes < target_len {
+                    let pad = (header_sectors * SECTOR_SIZE - header_bytes) as usize;
+                    if pad > 0 {
+                        let mut f = OpenOptions::new().write(true).open(&self.img_file)?;
+                        f.seek(SeekFrom::Start(header_bytes))?;
+                        f.write_all(&vec![0u8; pad])?;
+                    }
+                }
+                if file_len > target_len {
+                    OpenOptions::new()
+                        .write(true)
+                        .open(&self.img_file)?
+                        .set_len(target_len)?;
+                }
+                self.write_dir()?;
+                File::open(&self.img_file)?.sync_all()?;
+                return Ok(());
+            }
+        }
+
         let tmp = self.img_file.with_file_name(format!(
             "{}_tmp",
             self.img_file
@@ -499,11 +628,6 @@ impl ImgArchive {
         if tmp.exists() {
             std::fs::remove_file(&tmp)?;
         }
-        let header_sectors = if self.version == ImgVersion::Ver2 {
-            self.ver2_header_size().div_ceil(SECTOR_SIZE)
-        } else {
-            0
-        };
         let mut current_sector = header_sectors;
         {
             let mut src = File::open(&self.img_file)?;
@@ -550,6 +674,68 @@ impl ImgArchive {
         // syscalls); rename alone is both atomic and sufficient.
         std::fs::rename(&tmp, &self.img_file)?;
         self.write_dir()
+    }
+}
+
+/// Copies one entry to `dest` through `buf` with `pread`. The size is clamped
+/// to the real file length for the same allocation-DoS reason as
+/// `read_entry_bytes`.
+fn extract_entry_buffered(
+    src: &File,
+    entry: &ImgEntry,
+    dest: &Path,
+    file_len: u64,
+    buf: &mut [u8],
+) -> io::Result<()> {
+    if let Some(parent) = dest.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    let off = entry.offset_bytes();
+    let size = entry.size_bytes().min(file_len.saturating_sub(off));
+    let mut out = File::create(dest)?;
+    let mut done = 0u64;
+    while done < size {
+        let want = ((size - done) as usize).min(buf.len());
+        pread_into(src, off + done, &mut buf[..want])?;
+        out.write_all(&buf[..want])?;
+        done += want as u64;
+    }
+    Ok(())
+}
+
+/// Reads entry payloads through one open file handle, reusing the caller's
+/// buffer. `read_entry_bytes` opens the file and allocates a fresh `Vec`
+/// per call; folder audit does thousands of reads and should reuse both.
+pub struct ImgReader {
+    file: File,
+}
+
+fn pread_into(file: &File, off: u64, buf: &mut [u8]) -> io::Result<()> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::FileExt;
+        file.read_exact_at(buf, off)
+    }
+    #[cfg(not(unix))]
+    {
+        file.seek(SeekFrom::Start(off))?;
+        file.read_exact(buf)
+    }
+}
+
+impl ImgReader {
+    /// Reads `entry`'s sector-padded bytes into `buf` (resized to the entry
+    /// length, capacity reused). The size is clamped to the real file length
+    /// for the same allocation-DoS reason as `read_entry_bytes`.
+    pub fn read_entry_into(&mut self, entry: &ImgEntry, buf: &mut Vec<u8>) -> io::Result<()> {
+        let file_len = self.file.metadata()?.len();
+        let off = entry.offset_bytes();
+        let size = entry.size_bytes().min(file_len.saturating_sub(off));
+        buf.resize(size as usize, 0);
+        if size > 0 {
+            pread_into(&self.file, off, buf)?;
+        }
+        Ok(())
     }
 }
 
@@ -707,6 +893,46 @@ mod tests {
     }
 
     #[test]
+    fn extract_many_matches_single_extract() {
+        let dir = test_dir("many");
+        let img = dir.join("many.img");
+        let mut arc = ImgArchive::create_empty(&img, ImgVersion::Ver2, None).unwrap();
+        arc.add(&write_src(&dir, "a.bin", 5000, 0xA1), None)
+            .unwrap();
+        arc.add(&write_src(&dir, "b.bin", 70_000, 0xB2), None)
+            .unwrap();
+        arc.add(&write_src(&dir, "c.bin", 1, 0xC3), None).unwrap();
+        let reopened = ImgArchive::open(&img, None).unwrap();
+        let out = dir.join("out");
+        let jobs: Vec<(usize, PathBuf)> = reopened
+            .entries
+            .iter()
+            .enumerate()
+            .map(|(i, e)| (i, out.join(e.clean_name())))
+            .collect();
+
+        assert_eq!(reopened.extract_many(&jobs).unwrap(), 3);
+        for (i, e) in reopened.entries.iter().enumerate() {
+            let single = dir.join(format!("single{i}.bin"));
+            reopened.extract(e, &single).unwrap();
+            assert_eq!(
+                std::fs::read(out.join(e.clean_name())).unwrap(),
+                std::fs::read(&single).unwrap(),
+                "batch and single extract differ for {}",
+                e.clean_name()
+            );
+        }
+        assert_eq!(
+            reopened
+                .extract_many(&[(99, out.join("bad"))])
+                .unwrap_err()
+                .kind(),
+            io::ErrorKind::InvalidInput
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
     fn ver2_header_growth_moves_first_entry() {
         let dir = test_dir("grow");
         let img = dir.join("big.img");
@@ -839,6 +1065,55 @@ mod tests {
         // The original archive on disk must be untouched (rename happens
         // only after the whole layout is validated).
         assert!(img.exists());
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn rebuild_packed_archive_is_byte_identical() {
+        // Few entries: the VER2 header stays in one sector, so appends are
+        // already contiguous and rebuild takes the no-copy fast path.
+        let dir = test_dir("packed");
+        let img = dir.join("p.img");
+        let mut arc = ImgArchive::create_empty(&img, ImgVersion::Ver2, None).unwrap();
+        let a = write_src(&dir, "a.bin", 3000, 0xAA);
+        let b = write_src(&dir, "b.bin", 100, 0xBB);
+        arc.add(&a, None).unwrap();
+        arc.add(&b, None).unwrap();
+        let before = std::fs::read(&img).unwrap();
+        arc.rebuild().unwrap();
+        let after = std::fs::read(&img).unwrap();
+        assert_eq!(before, after, "packed rebuild must not move payload bytes");
+        let reopened = ImgArchive::open(&img, None).unwrap();
+        assert_eq!(reopened.entries.len(), 2);
+        let out = dir.join("o.bin");
+        reopened.extract(&reopened.entries[0], &out).unwrap();
+        assert!(std::fs::read(&out).unwrap()[..3000]
+            .iter()
+            .all(|&x| x == 0xAA));
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn reader_reuses_buffer_and_matches_read_entry_bytes() {
+        let dir = test_dir("reader");
+        let img = dir.join("r.img");
+        let mut arc = ImgArchive::create_empty(&img, ImgVersion::Ver2, None).unwrap();
+        let a = write_src(&dir, "a.bin", 5000, 0x11);
+        let b = write_src(&dir, "b.bin", 700, 0x22);
+        arc.add(&a, None).unwrap();
+        arc.add(&b, None).unwrap();
+        let reopened = ImgArchive::open(&img, None).unwrap();
+        let mut reader = reopened.reader().unwrap();
+        let mut buf = Vec::new();
+        for e in &reopened.entries {
+            reader.read_entry_into(e, &mut buf).unwrap();
+            assert_eq!(buf, reopened.read_entry_bytes(e).unwrap());
+            assert!(buf.capacity() >= buf.len());
+        }
+        // Reused allocation: reading the smaller entry last did not drop it.
+        let cap = buf.capacity();
+        buf.clear();
+        assert_eq!(buf.capacity(), cap);
         std::fs::remove_dir_all(&dir).ok();
     }
 

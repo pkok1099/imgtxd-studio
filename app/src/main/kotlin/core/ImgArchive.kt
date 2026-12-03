@@ -3,6 +3,7 @@ package com.onlasdan.studio.core
 import com.onlasdan.studio.Constants
 
 import com.onlasdan.studio.util.AppIntegrity
+import com.onlasdan.studio.util.PathGuard
 import java.io.File
 import java.io.IOException
 
@@ -29,6 +30,7 @@ class ImgArchive private constructor(
     private var entriesList: ArrayList<ImgEntry>,
     private var totalDataSize: Long
 ) {
+    private var indexByEntry: Map<ImgEntry, Int>? = null
     companion object {
         const val SECTOR_SIZE = Constants.RenderWare.SECTOR_SIZE
         const val ENTRY_SIZE = Constants.RenderWare.ENTRY_SIZE
@@ -43,7 +45,7 @@ class ImgArchive private constructor(
         }
 
         /**
-         * Opens a .img archive via the Rust engine. Auto-detects VER1 vs
+         * Opens a GTA .img archive via the Rust engine. Auto-detects VER1 vs
          * VER2; for VER1 the corresponding .dir file is resolved by the engine
          * when not provided.
          */
@@ -152,25 +154,89 @@ class ImgArchive private constructor(
     fun refresh() {
         val snap = loadSnapshot(imgFile, dirFile)
         entriesList = ArrayList(snap.entries)
+        indexByEntry = null
         totalDataSize = snap.totalDataSize
     }
 
+    /**
+     * Value → snapshot index, built once per listing. A linear `indexOf` per
+     * operation made batch work (extract N, delete N) O(N²) equality checks
+     * over up to 13k entries.
+     */
+    private fun indexLookup(): Map<ImgEntry, Int> {
+        indexByEntry?.let { return it }
+        val map = HashMap<ImgEntry, Int>(entriesList.size * 2)
+        for ((i, e) in entriesList.withIndex()) map.putIfAbsent(e, i)
+        indexByEntry = map
+        return map
+    }
+
     private fun indexOfEntry(entry: ImgEntry): Int {
-        val idx = entriesList.indexOf(entry)
-        if (idx < 0) throw IOException("Entry not found in archive: ${entry.cleanName}")
+        val idx = indexLookup()[entry]
+        if (idx == null) throw IOException("Entry not found in archive: ${entry.cleanName}")
         return idx
     }
 
     /**
      * Extracts an entry to the given destination file.
+     *
+     * Defense-in-depth: the native engine creates the destination parent chain
+     * and truncates the resolved leaf, so an unsafe entry name or a destination
+     * that already contains a `..` component is rejected here before the path
+     * reaches Rust.
      */
     @Synchronized
     @Throws(IOException::class)
     fun extract(entry: ImgEntry, destinationFile: File) {
+        PathGuard.requireSafeComponent(entry.cleanName)
+        val destPath = destinationFile.path
+        if (destPath.split(File.separatorChar).any { it == ".." }) {
+            throw SecurityException("Destination path contains a parent reference: $destPath")
+        }
+        if (destinationFile.isDirectory) {
+            throw IOException("Destination is a directory: $destPath")
+        }
         val idx = indexOfEntry(entry)
         requireOk(
             NativeCore.imgExtract(
                 imgFile.absolutePath, dirFile?.absolutePath, idx, destinationFile.absolutePath
+            )
+        )
+    }
+
+    /**
+     * Extracts several entries with one engine call: one archive open and a
+     * parallel copy pass in Rust, instead of one JNI round-trip (each of which
+     * re-parses the directory) per file. Destination checks match [extract].
+     */
+    @Synchronized
+    @Throws(IOException::class)
+    fun extractMany(entries: List<ImgEntry>, destinationFiles: List<File>) {
+        require(entries.size == destinationFiles.size) {
+            "entries and destinations differ in size (${entries.size} vs ${destinationFiles.size})"
+        }
+        if (entries.isEmpty()) return
+        val lookup = indexLookup()
+        val indices = IntArray(entries.size)
+        val dests = Array(entries.size) { "" }
+        for (i in entries.indices) {
+            val entry = entries[i]
+            val destinationFile = destinationFiles[i]
+            PathGuard.requireSafeComponent(entry.cleanName)
+            val destPath = destinationFile.path
+            if (destPath.split(File.separatorChar).any { it == ".." }) {
+                throw SecurityException("Destination path contains a parent reference: $destPath")
+            }
+            if (destinationFile.isDirectory) {
+                throw IOException("Destination is a directory: $destPath")
+            }
+            indices[i] = lookup[entry]
+                ?: throw IOException("Entry not found in archive: ${entry.cleanName}")
+            dests[i] = destPath
+        }
+        requireOk(
+            NativeCore.imgExtractMany(
+                imgFile.absolutePath, dirFile?.absolutePath, indices, dests
             )
         )
     }
@@ -220,9 +286,8 @@ class ImgArchive private constructor(
     @Throws(IOException::class)
     fun delete(entriesToDelete: List<ImgEntry>) {
         AppIntegrity.verifyOrThrow()
-        val indices = entriesToDelete.mapNotNull { e ->
-            entriesList.indexOf(e).takeIf { it >= 0 }
-        }.distinct()
+        val lookup = indexLookup()
+        val indices = entriesToDelete.mapNotNull { lookup[it] }.distinct()
         if (indices.isEmpty()) return
         requireOk(NativeCore.imgDelete(imgFile.absolutePath, dirFile?.absolutePath, indices.toIntArray()))
         refresh()
@@ -255,6 +320,7 @@ class ImgArchive private constructor(
             ?: throw IOException("Rust engine unavailable (libimgtxd_core failed to load)")
         val snap = snapshotFromLines(lines, dirFile)
         entriesList = ArrayList(snap.entries)
+        indexByEntry = null
         totalDataSize = snap.totalDataSize
         progressListener?.invoke(entryCount, entryCount)
     }

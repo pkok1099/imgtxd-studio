@@ -1,7 +1,24 @@
 package com.onlasdan.studio.txd
 
 import android.graphics.Bitmap
+import android.util.LruCache
 import com.onlasdan.studio.core.NativeCore
+
+/** Longest side (px) of the preview the TXD list rows and large grid ask for. */
+const val TXD_THUMB_LIST = 128
+const val TXD_THUMB_LARGE = 256
+
+/**
+ * Shared thumbnail pool, capped at 16 MiB of Bitmap bytes. A 1024x1024
+ * texture becomes 128x128 for list rows, so one card drops from 4 MiB to
+ * 64 KiB; the cap keeps a 12k-entry dictionary from pinning every preview
+ * it has scrolled.
+ */
+private val txdThumbPool = object : LruCache<String, Bitmap>(16 * 1024) {
+    // Round up: a sub-KiB bitmap must still consume a slot, or tiny textures
+    // would never be counted and the cap would not bound the pool.
+    override fun sizeOf(key: String, value: Bitmap): Int = ((value.byteCount + 1023) / 1024).coerceAtLeast(1)
+}
 
 /**
  * UI-side model of one texture inside a RenderWare .txd.
@@ -61,6 +78,41 @@ class TxdEntry(
         set(value) {
             bitmapCache = value
         }
+
+    /**
+     * Preview for list/grid cards, decoded and box-reduced inside the Rust
+     * core (see [NativeCore.txdTextureThumb]) and cached in the shared pool.
+     * The detail sheet and export paths read [bitmap] instead.
+     */
+    fun thumb(maxDim: Int = TXD_THUMB_LIST): Bitmap? {
+        val path = sourcePath ?: return null
+        if (sourceIndex < 0 || width <= 0 || height <= 0) return null
+        val key = "$path#$sourceIndex@$maxDim"
+        txdThumbPool.get(key)?.let { return it }
+        val decoded = try {
+            val arr = NativeCore.txdTextureThumb(path, sourceIndex, maxDim)
+            if (arr != null && arr.size >= 3) {
+                val w = arr[0]
+                val h = arr[1]
+                if (w > 0 && h > 0 && arr.size >= 2 + w * h) {
+                    Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also {
+                        it.setPixels(arr, 2, w, 0, 0, w, h)
+                    }
+                } else {
+                    null
+                }
+            } else {
+                null
+            }
+        } catch (_: Throwable) {
+            null
+        }
+        // No native thumbnail (older .so, or a texture it cannot decode):
+        // show the full bitmap, unpooled so it cannot evict real previews.
+        if (decoded == null) return bitmap
+        txdThumbPool.put(key, decoded)
+        return decoded
+    }
 
     val formatLabel: String
         get() = formatLabelText

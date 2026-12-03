@@ -2,10 +2,24 @@ package com.onlasdan.studio.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.*
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SheetState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -13,13 +27,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
+import com.onlasdan.studio.ui.theme.AppRadius
+import com.onlasdan.studio.ui.theme.Spacing
 
 /**
- * Reusable Floating Bottom Sheet component.
- *
- * Uses ModalBottomSheet with transparent container, zero window insets, and no default drag handle.
- * The content is wrapped inside a floating Surface with all four corners rounded (28dp),
- * an outline border, 12dp horizontal and bottom margins (+ navigationBarsPadding), and imePadding.
+ * Floating bottom sheet used by every popup in the app. The surface is a
+ * 20dp panel with a hairline border and a short drag rule; content padding
+ * leaves legroom for the nested card radius.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -45,8 +59,8 @@ fun FloatingSheet(
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp)
-                .padding(bottom = 12.dp + verticalShiftDp)
+                .padding(horizontal = Spacing.m)
+                .padding(bottom = Spacing.m + verticalShiftDp)
                 .navigationBarsPadding()
                 .imePadding()
                 .heightIn(max = maxHeight)
@@ -54,29 +68,28 @@ fun FloatingSheet(
                     scaleX = scaleFactor
                     scaleY = scaleFactor
                 },
-            shape = RoundedCornerShape(28.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            shape = RoundedCornerShape(AppRadius.sheet),
+            color = MaterialTheme.colorScheme.surface,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                    .padding(horizontal = Spacing.l, vertical = Spacing.m)
             ) {
-                // Drag handle pill inside the floating surface
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 2.dp, bottom = 12.dp),
+                        .padding(top = Spacing.xxs, bottom = Spacing.m),
                     contentAlignment = Alignment.Center
                 ) {
                     Box(
                         modifier = Modifier
-                            .width(38.dp)
-                            .height(4.5.dp)
+                            .width(32.dp)
+                            .height(2.dp)
                             .background(
-                                color = MaterialTheme.colorScheme.outlineVariant,
-                                shape = CircleShape
+                                color = MaterialTheme.colorScheme.outline,
+                                shape = RoundedCornerShape(AppRadius.slice)
                             )
                     )
                 }

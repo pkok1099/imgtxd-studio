@@ -40,7 +40,7 @@ fn u32le(data: &[u8], at: usize) -> u32 {
     u32::from_le_bytes(data[at..at + 4].try_into().unwrap())
 }
 
-/// Friendly RW version from a chunk library id (RenderWare-era values 3.1–3.7).
+/// Friendly RW version from a chunk library id (GTA-era values 3.1–3.7).
 fn rw_version_name(lib: u32) -> String {
     if lib & 0xFFFF_0000 != 0 {
         let minor = ((lib >> 14) & 0x3FF00) >> 12;
@@ -576,6 +576,19 @@ fn parse_geometry_node(node: &Node) -> Option<ParsedGeometry> {
         return None;
     }
 
+    // The counts are attacker-controlled u32 values, so reject any count that
+    // cannot be backed by this STRUCT payload before sizing a Vec from it.
+    // Every vertex needs 12 bytes of position data (the same requirement the
+    // parse below enforces), and when no BINMESH plugin supplies the index
+    // list every triangle needs 8 bytes of STRUCT data.
+    if num_vertices.saturating_mul(12) > payload.len() {
+        return None;
+    }
+    let has_binmesh = binmesh_indices.is_some();
+    if !has_binmesh && num_triangles.saturating_mul(8) > payload.len() {
+        return None;
+    }
+
     let has_normals = (format_flags & 0x10) != 0;
     let has_prelit = (format_flags & 0x08) != 0;
     let has_uv1 = (format_flags & 0x04) != 0;
@@ -589,18 +602,19 @@ fn parse_geometry_node(node: &Node) -> Option<ParsedGeometry> {
         0
     };
 
-    let mut off = 16;
+    let mut off = 16usize;
     if (format_flags & 0x0100_0000) != 0 {
         // Native geometry: format is hardware-specific, standard parsing cannot safely read
         return None;
     }
 
     if has_prelit {
-        off += num_vertices * 4;
+        off = off.saturating_add(num_vertices.saturating_mul(4));
     }
 
+    let uv_span = num_vertices.saturating_mul(8);
     let mut uvs = Vec::with_capacity(num_vertices);
-    if num_uvs > 0 && off + num_vertices * 8 <= payload.len() {
+    if num_uvs > 0 && off.saturating_add(uv_span) <= payload.len() {
         for _ in 0..num_vertices {
             let u = f32::from_le_bytes(payload[off..off + 4].try_into().unwrap());
             let v = f32::from_le_bytes(payload[off + 4..off + 8].try_into().unwrap());
@@ -609,22 +623,32 @@ fn parse_geometry_node(node: &Node) -> Option<ParsedGeometry> {
         }
         // Skip remaining UV channels if any
         if num_uvs > 1 {
-            off += (num_uvs - 1) * num_vertices * 8;
+            off = off.saturating_add((num_uvs - 1).saturating_mul(uv_span));
         }
     } else {
         uvs.resize(num_vertices, [0.0, 0.0]);
     }
 
-    let mut fallback_indices = Vec::with_capacity(num_triangles * 3);
-    if off + num_triangles * 8 <= payload.len() {
+    // With a BINMESH plugin the STRUCT triangle list is not needed; skip the
+    // fallback buffer entirely (the list is still walked to advance `off` so
+    // files carrying both keep their morph-target alignment).
+    let mut fallback_indices = if has_binmesh {
+        Vec::new()
+    } else {
+        Vec::with_capacity(num_triangles.saturating_mul(3))
+    };
+    let tri_span = num_triangles.saturating_mul(8);
+    if off.saturating_add(tri_span) <= payload.len() {
         for _ in 0..num_triangles {
             let v2 = u16::from_le_bytes(payload[off..off + 2].try_into().unwrap()) as u32;
             let v1 = u16::from_le_bytes(payload[off + 2..off + 4].try_into().unwrap()) as u32;
             let _mat = u16::from_le_bytes(payload[off + 4..off + 6].try_into().unwrap());
             let v3 = u16::from_le_bytes(payload[off + 6..off + 8].try_into().unwrap()) as u32;
-            fallback_indices.push(v1);
-            fallback_indices.push(v2);
-            fallback_indices.push(v3);
+            if !has_binmesh {
+                fallback_indices.push(v1);
+                fallback_indices.push(v2);
+                fallback_indices.push(v3);
+            }
             off += 8;
         }
     }
@@ -636,8 +660,9 @@ fn parse_geometry_node(node: &Node) -> Option<ParsedGeometry> {
     // Skip sphere (16) + has_pos(4) + has_normals(4)
     off += 24;
 
+    let pos_span = num_vertices.saturating_mul(12);
     let mut positions = Vec::with_capacity(num_vertices);
-    if off + num_vertices * 12 <= payload.len() {
+    if off.saturating_add(pos_span) <= payload.len() {
         for _ in 0..num_vertices {
             let x = f32::from_le_bytes(payload[off..off + 4].try_into().unwrap());
             let y = f32::from_le_bytes(payload[off + 4..off + 8].try_into().unwrap());
@@ -650,7 +675,7 @@ fn parse_geometry_node(node: &Node) -> Option<ParsedGeometry> {
     }
 
     let mut normals = Vec::with_capacity(num_vertices);
-    if has_normals && off + num_vertices * 12 <= payload.len() {
+    if has_normals && off.saturating_add(pos_span) <= payload.len() {
         for _ in 0..num_vertices {
             let nx = f32::from_le_bytes(payload[off..off + 4].try_into().unwrap());
             let ny = f32::from_le_bytes(payload[off + 4..off + 8].try_into().unwrap());
@@ -942,6 +967,49 @@ mod tests {
         ]
         .concat();
         chunk(CH_CLUMP, &clump_body)
+    }
+
+    /// Minimal CLUMP -> GEOMETRY_LIST -> GEOMETRY -> STRUCT(geo).
+    fn mesh_dff(geo_payload: &[u8]) -> Vec<u8> {
+        let geometry = chunk(CH_GEOMETRY, &chunk(CH_STRUCT, geo_payload));
+        chunk(CH_CLUMP, &chunk(CH_GEOMETRY_LIST, &geometry))
+    }
+
+    fn geometry_payload(triangles: u32, vertices: u32) -> Vec<u8> {
+        let mut p = Vec::new();
+        for v in [0u32, triangles, vertices, 1] {
+            p.extend_from_slice(&v.to_le_bytes());
+        }
+        p
+    }
+
+    #[test]
+    fn geometry_huge_counts_are_rejected_before_allocation() {
+        // num_vertices = 0xFFFFFFFF: would previously size a 34 GB Vec and
+        // zero-fill it. The payload is only the 16-byte STRUCT header.
+        let huge_vertices = geometry_payload(0, u32::MAX);
+        assert!(parse_dff_mesh(&mesh_dff(&huge_vertices)).is_none());
+
+        // num_triangles = 0xFFFFFFFF with a small vertex count: would
+        // previously reserve num_triangles * 3 * 4 bytes.
+        let mut huge_triangles = geometry_payload(u32::MAX, 3);
+        huge_triangles.extend_from_slice(&[0; 24]); // fits the 3*12 vertex bound
+        assert!(parse_dff_mesh(&mesh_dff(&huge_triangles)).is_none());
+    }
+
+    #[test]
+    fn valid_small_geometry_still_parses() {
+        // flags=0, 1 triangle, 3 vertices, 1 morph target. Layout the parser
+        // expects: header, triangle list (8), morph target (24), positions
+        // (3*12).
+        let mut payload = geometry_payload(1, 3);
+        payload.extend_from_slice(&[0; 8]);
+        payload.extend_from_slice(&[0; 24]);
+        payload.extend_from_slice(&[0; 36]);
+
+        let mesh = parse_dff_mesh(&mesh_dff(&payload)).expect("valid geometry parses");
+        assert_eq!(mesh.vertex_buffer.len(), 3 * 8);
+        assert_eq!(mesh.index_buffer.len(), 3);
     }
 
     #[test]

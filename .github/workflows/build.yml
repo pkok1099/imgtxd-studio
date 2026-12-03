@@ -47,8 +47,13 @@ jobs:
   build:
     name: Build & Sign APK
     needs: rust-core
-    # On release events, only build in the public repo (the private repo has
-    # no keystore secrets, so a signed release build cannot run there).
+    # The release keystore is intentionally committed in this private repo
+    # (app/studio.keystore), so assembleRelease can be signed here. This
+    # condition only skips 'release' events in the private repo to avoid a
+    # duplicate release build (the public mirror builds those); push and
+    # workflow_dispatch still run assembleRelease, signing with the checked-in
+    # keystore or with the RELEASE_KEYSTORE_BASE64 / RELEASE_KEYSTORE_PASSWORD
+    # secrets when they are configured.
     if: ${{ github.event_name != 'release' || github.repository == 'pkok1099/imgtxd-studio' }}
     runs-on: ubuntu-latest
 
@@ -88,13 +93,13 @@ jobs:
       - name: Prepare Artifact
         run: |
           mkdir -p output
-          cp app/build/outputs/apk/release/app-release.apk output/ImgTxdStudio.apk
+          cp app/build/outputs/apk/release/app-release.apk output/GTA_Img_Studio.apk
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ImgTxdStudio
-          path: output/ImgTxdStudio.apk
+          name: GTA_Img_Studio
+          path: output/GTA_Img_Studio.apk
           if-no-files-found: error
 
   attach-release:
@@ -111,7 +116,7 @@ jobs:
       - name: Download Built APK Artifact
         uses: actions/download-artifact@v4
         with:
-          name: ImgTxdStudio
+          name: GTA_Img_Studio
           path: release-apk
 
       - name: Attach APK to Release
@@ -119,5 +124,5 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="${{ github.event.release.tag_name || inputs.release_tag }}"
-          echo "Attaching ImgTxdStudio.apk to release $TAG in ${{ github.repository }}"
-          gh release upload "$TAG" release-apk/ImgTxdStudio.apk --clobber --repo "${{ github.repository }}"
+          echo "Attaching GTA_Img_Studio.apk to release $TAG in ${{ github.repository }}"
+          gh release upload "$TAG" release-apk/GTA_Img_Studio.apk --clobber --repo "${{ github.repository }}"

@@ -20,8 +20,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -32,8 +30,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.onlasdan.studio.R
 import com.onlasdan.studio.process.DefaultProcessRepository
@@ -42,9 +38,11 @@ import com.onlasdan.studio.process.ProcessStatus
 import com.onlasdan.studio.ui.components.ConfirmSheet
 import com.onlasdan.studio.ui.components.SheetTitle
 import com.onlasdan.studio.ui.theme.ImgToolTheme
+import com.onlasdan.studio.ui.theme.Spacing
 import com.onlasdan.studio.util.ActiveSessionManager
 import com.onlasdan.studio.util.AppIntegrity
 import com.onlasdan.studio.util.AppSettings
+import com.onlasdan.studio.util.InternalIntentGuard
 import com.onlasdan.studio.util.ParentArchiveInfo
 import com.onlasdan.studio.util.ShizukuManager
 import com.onlasdan.studio.util.WindowLauncher
@@ -228,13 +226,13 @@ class TxdEditorActivity : ComponentActivity() {
                                 pendingIntentToLoad = null
                             }) {
                                 SheetTitle(stringResource(R.string.unsaved_changes))
-                                Spacer(modifier = Modifier.height(8.dp))
+                                Spacer(modifier = Modifier.height(Spacing.s))
                                 Text(
                                     text = stringResource(R.string.txd_unsaved_changes_desc),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
-                                Spacer(modifier = Modifier.height(20.dp))
+                                Spacer(modifier = Modifier.height(Spacing.xl))
                                 Button(
                                     onClick = {
                                         showUnsavedChangesPrompt = false
@@ -244,28 +242,31 @@ class TxdEditorActivity : ComponentActivity() {
                                                     executeLoadIntent(next)
                                                 }
                                     },
-                                    shape = CircleShape,
+                                    shape = MaterialTheme.shapes.small,
                                     colors = ButtonDefaults.buttonColors(
                                         containerColor = MaterialTheme.colorScheme.primary,
                                         contentColor = MaterialTheme.colorScheme.onPrimary
                                     ),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    Text(stringResource(R.string.save_and_open), fontWeight = FontWeight.SemiBold)
+                                    Text(stringResource(R.string.save_and_open))
                                 }
-                                Spacer(modifier = Modifier.height(8.dp))
+                                Spacer(modifier = Modifier.height(Spacing.s))
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.End,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    TextButton(onClick = {
-                                        showUnsavedChangesPrompt = false
-                                        pendingIntentToLoad = null
-                                    }) {
+                                    TextButton(
+                                        onClick = {
+                                            showUnsavedChangesPrompt = false
+                                            pendingIntentToLoad = null
+                                        },
+                                        shape = MaterialTheme.shapes.small
+                                    ) {
                                         Text(stringResource(R.string.cancel))
                                     }
-                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Spacer(modifier = Modifier.width(Spacing.s))
                                     OutlinedButton(
                                         onClick = {
                                             showUnsavedChangesPrompt = false
@@ -275,6 +276,7 @@ class TxdEditorActivity : ComponentActivity() {
                                                     executeLoadIntent(next)
                                                 }
                                         },
+                                        shape = MaterialTheme.shapes.small,
                                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
                                     ) {
                                         Text(stringResource(R.string.discard))
@@ -323,20 +325,27 @@ class TxdEditorActivity : ComponentActivity() {
     private fun executeLoadIntent(intent: Intent) {
         val uri: Uri? = intent.data
         val filePath: String? = intent.getStringExtra(WindowLauncher.EXTRA_FILE_PATH)
-        val isShizuku = intent.getBooleanExtra(WindowLauncher.EXTRA_IS_SHIZUKU, false)
+        // The read source keeps opening either way; only the app's own launches
+        // (WindowLauncher.open) may request the Shizuku branch or a write-back
+        // destination.
+        InternalIntentGuard.ensureToken(this)
+        val trusted = InternalIntentGuard.isTrusted(this, intent)
+        val isShizuku = trusted && intent.getBooleanExtra(WindowLauncher.EXTRA_IS_SHIZUKU, false)
 
-        val parentArchivePath = intent.getStringExtra(WindowLauncher.EXTRA_PARENT_ARCHIVE_PATH)
-        val parentEntryName = intent.getStringExtra(WindowLauncher.EXTRA_PARENT_ENTRY_NAME)
-        val parentRestrictedPath = intent.getStringExtra(WindowLauncher.EXTRA_PARENT_RESTRICTED_PATH)
-        val parentIsShizuku = intent.getBooleanExtra(WindowLauncher.EXTRA_PARENT_IS_SHIZUKU, false)
+        val parentInfo = if (trusted) {
+            val parentArchivePath = intent.getStringExtra(WindowLauncher.EXTRA_PARENT_ARCHIVE_PATH)
+            val parentEntryName = intent.getStringExtra(WindowLauncher.EXTRA_PARENT_ENTRY_NAME)
+            val parentRestrictedPath = intent.getStringExtra(WindowLauncher.EXTRA_PARENT_RESTRICTED_PATH)
+            val parentIsShizuku = intent.getBooleanExtra(WindowLauncher.EXTRA_PARENT_IS_SHIZUKU, false)
 
-        val parentInfo = if (parentArchivePath != null && parentEntryName != null) {
-            ParentArchiveInfo(
-                archivePath = parentArchivePath,
-                entryName = parentEntryName,
-                originalRestrictedPath = parentRestrictedPath,
-                isShizuku = parentIsShizuku
-            )
+            if (parentArchivePath != null && parentEntryName != null) {
+                ParentArchiveInfo(
+                    archivePath = parentArchivePath,
+                    entryName = parentEntryName,
+                    originalRestrictedPath = parentRestrictedPath,
+                    isShizuku = parentIsShizuku
+                )
+            } else null
         } else null
 
         if (filePath != null || uri != null) {
