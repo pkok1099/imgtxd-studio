@@ -6,8 +6,10 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.os.Process
 import android.os.SystemClock
 import android.util.Log
+import com.onlasdan.studio.util.InternalIntentGuard
 import com.onlasdan.studio.worker.engine.CheckpointManager
 import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.CoroutineScope
@@ -37,14 +39,15 @@ class JobGuardianReceiver : BroadcastReceiver() {
                 val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
                 val intent = Intent(context, JobGuardianReceiver::class.java).apply {
                     action = WorkerContracts.ACTION_RESUME_INTERRUPTED_JOBS
-                    // Eksplisit + package sendiri: onReceive menolak custom
-                    // action dari pengirim asing (receiver memang exported
-                    // agar BOOT_COMPLETED selalu terkirim oleh sistem).
+                    // Eksplisit + package sendiri + token privat: onReceive
+                    // menolak custom action tanpa token ini (receiver memang
+                    // exported agar BOOT_COMPLETED selalu terkirim oleh sistem).
                     setPackage(context.packageName)
                     if (targetPath != null) {
                         putExtra(WorkerContracts.PREF_KEY_ACTIVE_TARGET_PATH, targetPath)
                     }
                 }
+                InternalIntentGuard.attach(context, intent)
 
                 val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
@@ -103,6 +106,7 @@ class JobGuardianReceiver : BroadcastReceiver() {
                     action = WorkerContracts.ACTION_WATCHDOG_PING
                     setPackage(context.packageName)
                 }
+                InternalIntentGuard.attach(context, intent)
 
                 val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
@@ -164,6 +168,30 @@ class JobGuardianReceiver : BroadcastReceiver() {
         val action = intent?.action ?: return
         Log.d(TAG, "Menerima aksi guardian: $action")
 
+        // Custom action hanya sah dari aplikasi ini sendiri. Receiver exported
+        // karena BOOT_COMPLETED butuh akses sistem; tanpa filter intent untuk
+        // custom action, app lain masih bisa mengirimnya ke receiver ini via
+        // sendBroadcast(setPackage(...)). Karena itu setiap custom action harus
+        // membawa token privat InternalIntentGuard yang hanya ditanam oleh
+        // PendingIntent milik aplikasi ini; DataStore privat tidak bisa dibaca
+        // app lain, jadi token tidak bisa dipalsukan.
+        //
+        // Catatan: BroadcastReceiver.getSendingPackage() ditandai
+        // @SystemApi(MODULE_LIBRARIES) di SDK publik sehingga tidak bisa
+        // dipanggil dari app biasa. getSentFromUid() tersedia sebagai API
+        // publik sejak API 34 dan dipakai sebagai lapisan tambahan di sana.
+        val isCustomAction = action == WorkerContracts.ACTION_RESUME_INTERRUPTED_JOBS ||
+            action == WorkerContracts.ACTION_WATCHDOG_PING
+        if (isCustomAction && !isTrustedSender(context, intent)) {
+            Log.w(TAG, "Menolak $action tanpa token internal yang sah")
+            return
+        }
+
+        // BOOT_COMPLETED/MY_PACKAGE_REPLACED adalah broadcast sistem yang
+        // dilindungi, jadi keduanya tidak membawa token; targetPath yang kosong
+        // di sana memang berarti "pakai target aktif yang tersimpan". Untuk
+        // custom action, hint yang kosong kini hanya mungkin berasal dari
+        // PendingIntent aplikasi ini karena gerbang token di atas sudah lolos.
         val targetHint = when (action) {
             Intent.ACTION_BOOT_COMPLETED,
             Intent.ACTION_MY_PACKAGE_REPLACED,
@@ -171,26 +199,6 @@ class JobGuardianReceiver : BroadcastReceiver() {
                 intent.getStringExtra(WorkerContracts.PREF_KEY_ACTIVE_TARGET_PATH)
             WorkerContracts.ACTION_WATCHDOG_PING -> null
             else -> return
-        }
-
-        // Custom action hanya sah dari aplikasi ini sendiri. Receiver exported
-        // karena BOOT_COMPLETED butuh akses sistem; tanpa filter intent untuk
-        // custom action, app lain masih bisa mengirimnya ke receiver ini via
-        // sendBroadcast(setPackage(...)). Pertahanan utama adalah cross-check
-        // targetPath ke workerDataStore di checkAndTriggerResume — app lain
-        // tidak bisa membaca DataStore privat kita, jadi tidak bisa menyisipkan
-        // targetPath yang cocok.
-        //
-        // Catatan: BroadcastReceiver.getSendingPackage() ada di API 26 tapi
-        // ditandai @SystemApi(MODULE_LIBRARIES) di SDK publik, jadi tidak bisa
-        // dipanggil dari app biasa. Pertahanan kita sepenuhnya pada cross-check.
-        if (action == WorkerContracts.ACTION_RESUME_INTERRUPTED_JOBS ||
-            action == WorkerContracts.ACTION_WATCHDOG_PING
-        ) {
-            // Cross-check di checkAndTriggerResume menolak targetPath yang tidak
-            // cocok workerDataStore, jadi spoofing dari app lain gagal di sana.
-            // Tidak ada pemeriksaan tambahan di sini karena getSendingPackage()
-            // adalah SystemApi yang tidak accessible.
         }
 
         // goAsync(): pekerjaan async (DataStore IO + cek checkpoint) harus
@@ -215,6 +223,25 @@ class JobGuardianReceiver : BroadcastReceiver() {
         }
     }
 
+    private fun isTrustedSender(context: Context, intent: Intent): Boolean {
+        if (!InternalIntentGuard.isTrusted(context, intent)) return false
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            return try {
+                // Alarm/PendingIntent milik app ini dikirim dengan uid kita
+                // sendiri; sistem tidak mengekspos uid pengirim sebelum API 34.
+                // SYSTEM_UID ditoleransi karena AlarmManager dapat melaporkan
+                // pengiriman broadcast sebagai sistem; aplikasi lain tidak
+                // mungkin memakai uid itu.
+                val senderUid = getSentFromUid()
+                senderUid == Process.myUid() || senderUid == Process.SYSTEM_UID
+            } catch (e: Exception) {
+                Log.w(TAG, "Tidak bisa membaca uid pengirim broadcast", e)
+                false
+            }
+        }
+        return true
+    }
+
     private suspend fun checkAndTriggerResume(context: Context, targetPathHint: String?) {
         try {
             var targetPath = targetPathHint
@@ -223,10 +250,11 @@ class JobGuardianReceiver : BroadcastReceiver() {
                     prefs[stringPreferencesKey(WorkerContracts.PREF_KEY_ACTIVE_TARGET_PATH)]
                 }.first()
             } else {
-                // Cross-check: jika targetPathHint datang dari broadcast extra,
-                // pastikan cocok dengan yang tersimpan di workerDataStore.
-                // Tanpa ini, app lain bisa menyisipkan extra palsu walau
-                // getSendingPackage terlewat (mis. via pendingintent di-share).
+                // Cross-check: hint dari broadcast extra harus cocok dengan
+                // target aktif di workerDataStore. Pada custom action hint ini
+                // datang dari PendingIntent aplikasi sendiri (sudah lolos token
+                // di onReceive), sehingga perbandingan ini menutup sisa kasus:
+                // alarm lama yang masih membawa path yang sudah tidak aktif.
                 val stored = context.workerDataStore.data.map { prefs ->
                     prefs[stringPreferencesKey(WorkerContracts.PREF_KEY_ACTIVE_TARGET_PATH)]
                 }.first()

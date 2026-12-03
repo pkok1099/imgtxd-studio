@@ -99,6 +99,7 @@ object WindowLauncher {
                 putExtra(EXTRA_PARENT_IS_SHIZUKU, parentArchiveInfo.isShizuku)
             }
         }
+        InternalIntentGuard.attach(context, intent)
 
         when (windowMode) {
             WindowMode.PER_FILE -> {

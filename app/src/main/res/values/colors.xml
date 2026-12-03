@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="black">#000000</color>
-    <color name="primary_pink">#E8457C</color>
-    <color name="soft_blush">#F4B8C6</color>
+    <color name="archive_ink">#0C1822</color>
+    <color name="lembaran_field">#C8402A</color>
 </resources>

@@ -5,8 +5,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Palette
@@ -18,12 +16,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.onlasdan.studio.R
-import com.onlasdan.studio.ui.theme.SectionHeaderStyle
+import com.onlasdan.studio.ui.components.SectionLabel
+import com.onlasdan.studio.ui.theme.Spacing
 import com.onlasdan.studio.util.AppSettings
+import com.onlasdan.studio.util.ThemeMode
 import com.onlasdan.studio.util.WindowMode
 import kotlinx.coroutines.launch
 
@@ -35,6 +33,8 @@ fun SettingsBottomSheet(
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
     val currentMode by AppSettings.getWindowModeFlow(context).collectAsState(initial = AppSettings.cachedWindowMode)
+    val currentTheme by AppSettings.getThemeModeFlow(context).collectAsState(initial = AppSettings.cachedThemeMode)
+    val currentDynamicColor by AppSettings.getDynamicColorFlow(context).collectAsState(initial = AppSettings.cachedDynamicColor)
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     FloatingSheet(
@@ -45,18 +45,17 @@ fun SettingsBottomSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(18.dp)
+            verticalArrangement = Arrangement.spacedBy(Spacing.l)
         ) {
-            // Header: Avatar bulat primary 48dp + Judul Serif + Subjudul
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(16.dp)
+                horizontalArrangement = Arrangement.spacedBy(Spacing.l)
             ) {
                 Box(
                     modifier = Modifier
                         .size(48.dp)
-                        .background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
+                        .background(MaterialTheme.colorScheme.primaryContainer, MaterialTheme.shapes.small),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
@@ -70,8 +69,6 @@ fun SettingsBottomSheet(
                     Text(
                         text = stringResource(R.string.settings_title),
                         style = MaterialTheme.typography.headlineSmall,
-                        fontFamily = FontFamily.Serif,
-                        fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
@@ -82,15 +79,10 @@ fun SettingsBottomSheet(
                 }
             }
 
-            // Group: TAMPILAN
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = stringResource(R.string.appearance_section),
-                    style = SectionHeaderStyle,
-                    color = MaterialTheme.colorScheme.primary
-                )
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                SectionLabel(text = stringResource(R.string.appearance_section))
                 Card(
-                    shape = RoundedCornerShape(20.dp),
+                    shape = MaterialTheme.shapes.medium,
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     modifier = Modifier.fillMaxWidth()
@@ -98,12 +90,12 @@ fun SettingsBottomSheet(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                            .padding(Spacing.l),
+                        verticalArrangement = Arrangement.spacedBy(Spacing.s)
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.m)
                         ) {
                             Icon(
                                 Icons.Outlined.Palette,
@@ -113,58 +105,89 @@ fun SettingsBottomSheet(
                             )
                             Column {
                                 Text(
-                                    text = stringResource(R.string.noir_blush_theme),
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    fontWeight = FontWeight.SemiBold,
+                                    text = stringResource(R.string.theme_mode_title),
+                                    style = MaterialTheme.typography.titleMedium,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
-                                    text = stringResource(R.string.noir_blush_theme_desc),
+                                    text = stringResource(R.string.theme_mode_desc),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
 
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                            modifier = Modifier.fillMaxWidth()
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.s)
                         ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.always_dark_mode),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Text(
-                                    text = stringResource(R.string.status_active),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary
+                            ThemeMode.entries.forEach { mode ->
+                                val isSelected = mode == currentTheme
+                                FilterChip(
+                                    selected = isSelected,
+                                    onClick = {
+                                        coroutineScope.launch {
+                                            AppSettings.setThemeMode(context, mode)
+                                        }
+                                    },
+                                    label = {
+                                        Text(
+                                            text = stringResource(
+                                                if (mode == ThemeMode.LIGHT) R.string.theme_light
+                                                else R.string.theme_dark
+                                            ),
+                                            style = MaterialTheme.typography.labelLarge
+                                        )
+                                    },
+                                    shape = MaterialTheme.shapes.small,
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                                        labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        selectedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        selectedLabelColor = MaterialTheme.colorScheme.primary
+                                    ),
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (isSelected) MaterialTheme.colorScheme.primary
+                                        else MaterialTheme.colorScheme.outlineVariant
+                                    )
                                 )
                             }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.m)
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(R.string.theme_dynamic_color),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = stringResource(R.string.theme_dynamic_color_desc),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = currentDynamicColor,
+                                onCheckedChange = { enabled ->
+                                    coroutineScope.launch {
+                                        AppSettings.setDynamicColor(context, enabled)
+                                    }
+                                }
+                            )
                         }
                     }
                 }
             }
 
-            // Group: MODE JENDELA
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = stringResource(R.string.window_mode_section),
-                    style = SectionHeaderStyle,
-                    color = MaterialTheme.colorScheme.primary
-                )
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                SectionLabel(text = stringResource(R.string.window_mode_section))
                 Card(
-                    shape = RoundedCornerShape(20.dp),
+                    shape = MaterialTheme.shapes.medium,
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     modifier = Modifier.fillMaxWidth()
@@ -172,13 +195,13 @@ fun SettingsBottomSheet(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                            .padding(Spacing.m),
+                        verticalArrangement = Arrangement.spacedBy(Spacing.xs)
                     ) {
-                        WindowMode.entries.forEachIndexed { index, mode ->
+                        WindowMode.entries.forEach { mode ->
                             val isSelected = (mode == currentMode)
                             Surface(
-                                shape = RoundedCornerShape(16.dp),
+                                shape = MaterialTheme.shapes.small,
                                 color = if (isSelected)
                                     MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
                                 else
@@ -189,7 +212,7 @@ fun SettingsBottomSheet(
                                     null,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(16.dp))
+                                    .clip(MaterialTheme.shapes.small)
                                     .clickable {
                                         coroutineScope.launch {
                                             AppSettings.setWindowMode(context, mode)
@@ -199,7 +222,7 @@ fun SettingsBottomSheet(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(12.dp),
+                                        .padding(Spacing.m),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     RadioButton(
@@ -214,15 +237,16 @@ fun SettingsBottomSheet(
                                             unselectedColor = MaterialTheme.colorScheme.outline
                                         )
                                     )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Column(modifier = Modifier.weight(1f)) {
+                                    Spacer(modifier = Modifier.width(Spacing.s))
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(Spacing.xxs)
+                                    ) {
                                         Text(
                                             text = mode.title,
-                                            style = MaterialTheme.typography.bodyLarge,
-                                            fontWeight = FontWeight.SemiBold,
+                                            style = MaterialTheme.typography.titleSmall,
                                             color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                                         )
-                                        Spacer(modifier = Modifier.height(2.dp))
                                         Text(
                                             text = mode.description,
                                             style = MaterialTheme.typography.bodySmall,
@@ -237,7 +261,7 @@ fun SettingsBottomSheet(
                             text = "Window mode settings apply to the next window or file you open.",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            modifier = Modifier.padding(horizontal = Spacing.s, vertical = Spacing.xs)
                         )
                     }
                 }

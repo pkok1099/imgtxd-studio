@@ -9,28 +9,24 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material.icons.outlined.ViewInAr
-import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -39,20 +35,24 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.onlasdan.studio.R
 import com.onlasdan.studio.core.NativeCore
 import com.onlasdan.studio.util.ShizukuManager
 import com.onlasdan.studio.ui.framework.ContextualDockItem
+import com.onlasdan.studio.ui.framework.DockTrailingSpace
 import com.onlasdan.studio.ui.framework.ToolPageScaffold
+import com.onlasdan.studio.ui.framework.dockInsetBottom
 import com.onlasdan.studio.ui.components.BusySheet
+import com.onlasdan.studio.ui.components.BlockDivider
 import com.onlasdan.studio.ui.components.InputSheet
+import com.onlasdan.studio.ui.components.SectionLabel
 import com.onlasdan.studio.ui.theme.ImgToolTheme
+import com.onlasdan.studio.ui.theme.Spacing
 import com.onlasdan.studio.ui.view3d.Dff3dMesh
 import com.onlasdan.studio.ui.view3d.Dff3dViewport
 import kotlinx.coroutines.Dispatchers
@@ -97,7 +97,6 @@ class DffInspectorActivity : ComponentActivity() {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun DffInspectorScreen(sourcePath: String?, isShizuku: Boolean, onBack: () -> Unit) {
     val context = LocalContext.current
@@ -130,7 +129,7 @@ private fun DffInspectorScreen(sourcePath: String?, isShizuku: Boolean, onBack: 
         val dest = File(context.cacheDir, "dff_stage/${src.name}")
         dest.parentFile?.mkdirs()
         val (code, _) = withContext(Dispatchers.IO) {
-            ShizukuManager.exec("cp \"$sourcePath\" \"${dest.absolutePath}\"")
+            ShizukuManager.exec("cp ${ShizukuManager.shellQuote(sourcePath)} ${ShizukuManager.shellQuote(dest.absolutePath)}")
         }
         busyText = null
         if (code == 0) {
@@ -175,7 +174,7 @@ private fun DffInspectorScreen(sourcePath: String?, isShizuku: Boolean, onBack: 
         busyText = context.getString(R.string.datalines_applying_busy)
         scope.launch {
             val (code, _) = withContext(Dispatchers.IO) {
-                ShizukuManager.exec("cp \"$from\" \"$to\"")
+                ShizukuManager.exec("cp ${ShizukuManager.shellQuote(from)} ${ShizukuManager.shellQuote(to)}")
             }
             busyText = null
             if (code == 0) toast(context.getString(R.string.dff_applied_success))
@@ -218,17 +217,37 @@ private fun DffInspectorScreen(sourcePath: String?, isShizuku: Boolean, onBack: 
     ) { padding ->
         Box(modifier = Modifier.fillMaxSize().padding(padding)) {
             if (is3dViewMode) {
-                if (mesh3d != null) {
-                    Dff3dViewport(
-                        mesh = mesh3d,
-                        modifier = Modifier.fillMaxSize().padding(bottom = 90.dp)
+                Box(
+                    modifier = Modifier.fillMaxSize().padding(
+                        start = Spacing.l,
+                        end = Spacing.l,
+                        top = Spacing.l,
+                        bottom = dockInsetBottom()
                     )
-                } else {
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) {
-                        if (error != null) {
-                            Text(stringResource(R.string.dff_mesh_unavailable, error!!))
-                        } else {
-                            CircularProgressIndicator()
+                ) {
+                    when {
+                        mesh3d != null -> Surface(
+                            shape = MaterialTheme.shapes.medium,
+                            color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            Dff3dViewport(
+                                mesh = mesh3d,
+                                modifier = Modifier.fillMaxSize().padding(Spacing.xs)
+                            )
+                        }
+                        error != null -> InspectorMessageCard(
+                            stringResource(R.string.dff_mesh_unavailable, error!!)
+                        )
+                        else -> Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            CircularProgressIndicator(
+                                color = MaterialTheme.colorScheme.primary,
+                                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
+                            )
                         }
                     }
                 }
@@ -236,31 +255,49 @@ private fun DffInspectorScreen(sourcePath: String?, isShizuku: Boolean, onBack: 
                 Column(
                     modifier = Modifier.fillMaxSize()
                         .verticalScroll(rememberScrollState())
-                        .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 108.dp)
+                        .padding(start = Spacing.l, end = Spacing.l, top = Spacing.l, bottom = dockInsetBottom() + DockTrailingSpace),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.l)
                 ) {
                     when {
-                        error != null -> Text(stringResource(R.string.dff_cannot_inspect, error!!))
-                        report == null -> CircularProgressIndicator()
+                        error != null -> InspectorMessageCard(
+                            stringResource(R.string.dff_cannot_inspect, error!!)
+                        )
+                        report == null -> Box(
+                            modifier = Modifier.fillMaxWidth(),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            CircularProgressIndicator(
+                                color = MaterialTheme.colorScheme.primary,
+                                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
+                            )
+                        }
                         else -> {
-                            Text(
-                                text = report!!.substringBefore("Tekstur dirujuk"),
-                                fontFamily = FontFamily.Monospace
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text(
-                                stringResource(R.string.dff_referenced_textures, textures.size),
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            textures.forEach { name ->
-                                ListItem(
-                                    headlineContent = { Text(name) },
-                                    modifier = Modifier.clickable { renameTarget = name }
+                            Surface(
+                                shape = MaterialTheme.shapes.large,
+                                color = MaterialTheme.colorScheme.surfaceContainer,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = report!!.substringBefore("Tekstur dirujuk"),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.padding(Spacing.l)
                                 )
-                                HorizontalDivider()
                             }
+                            Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                                SectionLabel(
+                                    stringResource(R.string.dff_referenced_textures, textures.size)
+                                )
+                                textures.forEach { name ->
+                                    TextureRow(name = name, onClick = { renameTarget = name })
+                                }
+                            }
+                            BlockDivider()
                             Text(
-                                stringResource(R.string.dff_renaming_backup_note),
-                                modifier = Modifier.padding(top = 12.dp)
+                                text = stringResource(R.string.dff_renaming_backup_note),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
@@ -300,6 +337,45 @@ private fun DffInspectorScreen(sourcePath: String?, isShizuku: Boolean, onBack: 
                     }
                 }
             }
+        )
+    }
+}
+
+@Composable
+private fun TextureRow(name: String, onClick: () -> Unit) {
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(
+                onClickLabel = stringResource(R.string.dff_rename_title),
+                onClick = onClick
+            )
+    ) {
+        Text(
+            text = name,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(horizontal = Spacing.l, vertical = Spacing.m)
+        )
+    }
+}
+
+@Composable
+private fun InspectorMessageCard(text: String) {
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.errorContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.4f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onErrorContainer,
+            modifier = Modifier.padding(Spacing.l)
         )
     }
 }

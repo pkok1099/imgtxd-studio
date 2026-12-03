@@ -161,7 +161,7 @@ class DffGlRenderer : GLSurfaceView.Renderer {
         } else {
             // Solid shaded render with steel-blue tone
             GLES20.glUniform4f(uColorLoc, 0.78f, 0.82f, 0.88f, 1.0f)
-            GLES20.glDisable(GLES20.GL_CULL_FACE) // Many DFFs are double-sided or open meshes
+            GLES20.glDisable(GLES20.GL_CULL_FACE) // Many game DFFs are double-sided or open meshes
             GLES20.glDrawElements(GLES20.GL_TRIANGLES, m.indexCount, GLES20.GL_UNSIGNED_INT, m.indexBuffer)
         }
 

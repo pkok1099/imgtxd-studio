@@ -2,7 +2,6 @@ package com.onlasdan.studio.ui
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -10,7 +9,9 @@ import androidx.lifecycle.viewModelScope
 import com.onlasdan.studio.core.ArchiveRepository
 import com.onlasdan.studio.txd.TxdEntry
 import com.onlasdan.studio.txd.TxdStore
+import com.onlasdan.studio.util.ImageDecode
 import com.onlasdan.studio.util.ParentArchiveInfo
+import com.onlasdan.studio.util.PathGuard
 import com.onlasdan.studio.util.ShizukuManager
 import com.onlasdan.studio.util.StorageHelper
 import kotlinx.coroutines.Dispatchers
@@ -164,7 +165,7 @@ class TxdEditorViewModel(
             try {
                 withContext(Dispatchers.IO) {
                     destinationDir.mkdirs()
-                    val targetFile = File(destinationDir, "${entry.name}.png")
+                    val targetFile = PathGuard.resolveChild(destinationDir, "${entry.name}.png")
                     targetFile.outputStream().use { out ->
                         bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
                     }
@@ -194,11 +195,17 @@ class TxdEditorViewModel(
             _uiState.update { it.copy(isSaving = true) }
             try {
                 var count = 0
+                var skipped = 0
                 withContext(Dispatchers.IO) {
                     destinationDir.mkdirs()
                     for (entry in list) {
                         val bmp = entry.bitmap ?: continue
-                        val targetFile = File(destinationDir, "${entry.name}.png")
+                        val targetFile = try {
+                            PathGuard.resolveChild(destinationDir, "${entry.name}.png")
+                        } catch (e: SecurityException) {
+                            skipped++
+                            continue
+                        }
                         targetFile.outputStream().use { out ->
                             bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
                         }
@@ -208,7 +215,8 @@ class TxdEditorViewModel(
                 _uiState.update {
                     it.copy(
                         isSaving = false,
-                        statusMessage = "Exported $count textures to ${destinationDir.name}"
+                        statusMessage = "Exported $count textures to ${destinationDir.name}" +
+                            if (skipped > 0) " ($skipped skipped: unsafe names)" else ""
                     )
                 }
             } catch (e: Exception) {
@@ -229,11 +237,17 @@ class TxdEditorViewModel(
             _uiState.update { it.copy(isSaving = true) }
             try {
                 var count = 0
+                var skipped = 0
                 withContext(Dispatchers.IO) {
                     destinationDir.mkdirs()
                     for (entry in entries) {
                         val bmp = entry.bitmap ?: continue
-                        val targetFile = File(destinationDir, "${entry.name}.png")
+                        val targetFile = try {
+                            PathGuard.resolveChild(destinationDir, "${entry.name}.png")
+                        } catch (e: SecurityException) {
+                            skipped++
+                            continue
+                        }
                         targetFile.outputStream().use { out ->
                             bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
                         }
@@ -243,7 +257,8 @@ class TxdEditorViewModel(
                 _uiState.update {
                     it.copy(
                         isSaving = false,
-                        statusMessage = "Exported $count textures to ${destinationDir.name}"
+                        statusMessage = "Exported $count textures to ${destinationDir.name}" +
+                            if (skipped > 0) " ($skipped skipped: unsafe names)" else ""
                     )
                 }
             } catch (e: Exception) {
@@ -281,7 +296,7 @@ class TxdEditorViewModel(
                         File(imagePath)
                     }
 
-                    val newBitmap = BitmapFactory.decodeFile(imageFile.absolutePath)
+                    val newBitmap = ImageDecode.decodeBounded(imageFile.absolutePath)
                         ?: throw IOException("Failed to read image: ${imageFile.name}")
 
                     if (imageFile != File(imagePath)) {
@@ -364,7 +379,7 @@ class TxdEditorViewModel(
                             File(path)
                         }
 
-                        val bmp = BitmapFactory.decodeFile(imageFile.absolutePath)
+                        val bmp = ImageDecode.decodeBounded(imageFile.absolutePath)
                         if (imageFile != File(path)) {
                             imageFile.delete()
                         }
@@ -451,7 +466,7 @@ class TxdEditorViewModel(
                         } else {
                             File(imagePath)
                         }
-                        val bitmap = BitmapFactory.decodeFile(imageFile.absolutePath)
+                        val bitmap = ImageDecode.decodeBounded(imageFile.absolutePath)
                         if (imageFile != File(imagePath)) {
                             imageFile.delete()
                         }

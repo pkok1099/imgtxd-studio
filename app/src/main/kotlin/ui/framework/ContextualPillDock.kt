@@ -1,30 +1,42 @@
 package com.onlasdan.studio.ui.framework
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.boundsInParent
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import kotlin.math.roundToInt
+import com.onlasdan.studio.ui.theme.AppRadius
+import com.onlasdan.studio.ui.theme.DockTopShape
+import com.onlasdan.studio.ui.theme.Motion
+import com.onlasdan.studio.ui.theme.animateColorFixed
 
 data class ContextualDockItem(
     val id: String,
@@ -33,8 +45,21 @@ data class ContextualDockItem(
     val isSelected: Boolean = false,
     val isEnabled: Boolean = true,
     val showDotBadge: Boolean = false,
+    val label: String? = null,
     val onClick: () -> Unit
 )
+
+/**
+ * The design's dock sits on the vermilion field: white icons, white bold active
+ * item, no pill and no surface behind it. Labels are short destination names.
+ */
+
+// The dock entrance plays once per app process. The dock is re-created on
+// every tab switch (each tab owns its own dock instance), so a remember()ed
+// flag would reset and replay the entrance — the navbar would drop 24dp and
+// spring back up on every switch. A process-level flag keeps it to the first
+// appearance; later tabs get the dock instantly, no jump.
+private var dockEntrancePlayed = false
 
 @Composable
 fun ContextualPillDock(
@@ -45,156 +70,141 @@ fun ContextualPillDock(
     if (isKeyboardOpen || items.isEmpty()) return
 
     val displayItems = items.take(5)
-    val density = LocalDensity.current
-    var itemOffsets by remember { mutableStateOf(mapOf<Int, Float>()) }
-    var itemWidths by remember { mutableStateOf(mapOf<Int, Float>()) }
 
-    val selectedIndex = displayItems.indexOfFirst { it.isSelected }
+    // First dock appearance plays the entrance; every later one (tab switch,
+    // another screen) renders instantly. Plain var, not State: reading and
+    // setting it here never triggers recomposition.
+    val playEntrance = !dockEntrancePlayed
+    if (playEntrance) dockEntrancePlayed = true
 
-    val targetIndicatorOffset = if (selectedIndex >= 0) itemOffsets[selectedIndex] ?: 0f else 0f
-    val targetIndicatorWidth = if (selectedIndex >= 0) itemWidths[selectedIndex] ?: 0f else 0f
+    if (playEntrance) {
+        LembaranEntrance(
+            delayMillis = 90,
+            offsetY = 24.dp,
+            spec = Motion.navSpringSpec(),
+            modifier = modifier
+        ) {
+            DockBody(displayItems)
+        }
+    } else {
+        DockBody(displayItems, modifier = modifier)
+    }
+}
 
-    val animatedIndicatorOffset by animateFloatAsState(
-        targetValue = targetIndicatorOffset,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow),
-        label = "dockIndicatorOffset"
-    )
-
-    val animatedIndicatorWidth by animateFloatAsState(
-        targetValue = targetIndicatorWidth,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow),
-        label = "dockIndicatorWidth"
-    )
-
-    Box(
+@Composable
+private fun DockBody(
+    displayItems: List<ContextualDockItem>,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        // Clip before background so the vermilion is cut to the shape; the
+        // top padding keeps the icons below the shape's middle top edge (the
+        // arch rises 24dp at the corners, so content starts below it).
         modifier = modifier
             .fillMaxWidth()
-            .navigationBarsPadding()
-            .padding(horizontal = 24.dp, vertical = 14.dp),
-        contentAlignment = Alignment.Center
+            .clip(DockTopShape(AppRadius.sheet))
+            .background(MaterialTheme.colorScheme.primary)
+            .padding(top = AppRadius.sheet)
     ) {
-        Surface(
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.95f),
-            border = androidx.compose.foundation.BorderStroke(
-                width = 1.dp,
-                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
-            ),
+        Row(
             modifier = Modifier
-                .height(64.dp)
-                .shadow(
-                    elevation = 12.dp,
-                    shape = CircleShape,
-                    spotColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)
-                )
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 0.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.Top
         ) {
-            Box(
-                modifier = Modifier
-                    .padding(horizontal = 10.dp, vertical = 8.dp)
-                    .wrapContentWidth()
-                    .animateContentSize(
-                        animationSpec = spring(
-                            dampingRatio = Spring.DampingRatioMediumBouncy,
-                            stiffness = Spring.StiffnessMedium
-                        )
-                    ),
-                contentAlignment = Alignment.CenterStart
-            ) {
-                // Sliding indicator pill behind selected item
-                if (selectedIndex >= 0 && animatedIndicatorWidth > 0f) {
-                    Box(
-                        modifier = Modifier
-                            .offset { IntOffset(x = animatedIndicatorOffset.roundToInt(), y = 0) }
-                            .width(with(density) { animatedIndicatorWidth.toDp() })
-                            .height(48.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primaryContainer)
-                    )
-                }
-
-                Row(
-                    modifier = Modifier.wrapContentWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    displayItems.forEachIndexed { index, item ->
-                        DockItemButton(
-                            item = item,
-                            hasSlidingIndicator = (selectedIndex >= 0),
-                            modifier = Modifier.onGloballyPositioned { coords ->
-                                val bounds = coords.boundsInParent()
-                                if (itemOffsets[index] != bounds.left || itemWidths[index] != bounds.width) {
-                                    itemOffsets = itemOffsets + (index to bounds.left)
-                                    itemWidths = itemWidths + (index to bounds.width)
-                                }
-                            }
-                        )
-                    }
-                }
+            displayItems.forEach { item ->
+                DockItemButton(item = item, modifier = Modifier.weight(1f))
             }
         }
     }
 }
 
 @Composable
-private fun DockItemButton(
-    item: ContextualDockItem,
-    hasSlidingIndicator: Boolean = false,
-    modifier: Modifier = Modifier
-) {
+private fun DockItemButton(item: ContextualDockItem, modifier: Modifier = Modifier) {
     val interactionSource = remember { MutableInteractionSource() }
 
-    val containerColor by animateColorAsState(
-        targetValue = if (item.isSelected && !hasSlidingIndicator) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
-        label = "dockContainerColor"
-    )
-
-    val iconColor by animateColorAsState(
+    val contentColor by animateColorFixed(
         targetValue = when {
-            !item.isEnabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
-            item.isSelected -> MaterialTheme.colorScheme.primary
-            else -> MaterialTheme.colorScheme.onSurfaceVariant
+            !item.isEnabled -> MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.35f)
+            item.isSelected -> Color.White
+            else -> MaterialTheme.colorScheme.onPrimary
         },
-        animationSpec = spring(stiffness = Spring.StiffnessMedium),
-        label = "dockIconColor"
+        animationSpec = Motion.quickSpec(),
+        label = "dockContentColor"
     )
 
-    val itemSize by animateDpAsState(
-        targetValue = if (item.isSelected) 48.dp else 44.dp,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
-        label = "dockItemSize"
-    )
-
-    Box(
+    Column(
         modifier = modifier
-            .size(itemSize)
-            .clip(CircleShape)
-            .background(containerColor)
+            .widthIn(min = 56.dp)
+            .clip(RoundedCornerShape(AppRadius.control))
             .clickable(
                 interactionSource = interactionSource,
                 indication = ripple(bounded = true, radius = 24.dp),
                 enabled = item.isEnabled,
                 onClick = item.onClick
-            ),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(
-            imageVector = item.icon,
-            contentDescription = item.contentDescription,
-            tint = iconColor,
-            modifier = Modifier.size(24.dp)
-        )
-
-        // Titik pink kecil sebagai penanda (berkas aktif / ada perubahan belum tersimpan)
-        if (item.showDotBadge) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(top = 6.dp, end = 6.dp)
-                    .size(7.dp)
-                    .background(MaterialTheme.colorScheme.primary, CircleShape)
             )
+            .padding(horizontal = 2.dp, vertical = 2.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = item.icon,
+                contentDescription = item.contentDescription,
+                tint = contentColor,
+                modifier = Modifier.size(21.dp)
+            )
+
+            // Marks the active file or an unsaved change on the field.
+            if (item.showDotBadge) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .size(6.dp)
+                        .background(Color.White, CircleShape)
+                )
+            }
         }
+
+        Spacer(Modifier.size(3.dp))
+
+        Text(
+            text = item.label ?: defaultDockLabel(item.id),
+            style = MaterialTheme.typography.labelMedium,
+            color = contentColor,
+            fontWeight = if (item.isSelected) FontWeight.Bold else FontWeight.Normal,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
+}
+
+private fun defaultDockLabel(id: String): String = when (id) {
+    "home" -> "Home"
+    "archive" -> "Arsip"
+    "txd" -> "TXD"
+    "history" -> "Riwayat"
+    "settings" -> "Pengaturan"
+    "search" -> "Cari"
+    "add" -> "Tambah"
+    "import" -> "Impor"
+    "view" -> "Tampilan"
+    "save" -> "Simpan"
+    "more" -> "Opsi"
+    "export" -> "Ekspor"
+    "delete" -> "Hapus"
+    "select_all" -> "Semua"
+    "cancel" -> "Batal"
+    "export_selected" -> "Ekspor"
+    "delete_selected" -> "Hapus"
+    "add_textures" -> "Tambah"
+    "auto_replace" -> "Ganti"
+    "cancel_selection" -> "Batal"
+    "mode" -> "Mode"
+    "preview" -> "Pratinjau"
+    "apply_changes" -> "Terapkan"
+    "apply_original" -> "Terapkan"
+    "apply" -> "Terapkan"
+    else -> id.replace('_', ' ')
 }

@@ -4,10 +4,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -19,7 +17,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.onlasdan.studio.R
 import com.onlasdan.studio.ui.FloatingSheet
-import com.onlasdan.studio.ui.theme.SectionHeaderStyle
+import com.onlasdan.studio.ui.components.SectionLabel
+import com.onlasdan.studio.ui.theme.Spacing
 
 /**
  * Contextual More Actions Sheet for active files (IMG Archive or TXD Editor).
@@ -51,33 +50,32 @@ fun MoreActionsBottomSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            verticalArrangement = Arrangement.spacedBy(Spacing.l)
         ) {
-            // Header: Judul Sheet & Nama File
-            Column {
-                Text(
-                    text = if (isTxd) stringResource(R.string.more_actions_txd_title) else stringResource(R.string.more_actions_img_title),
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = fileName,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Spacing.l)
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (isTxd) stringResource(R.string.more_actions_txd_title) else stringResource(R.string.more_actions_img_title),
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = fileName,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
 
-            // Grup: OPERASI BERKAS SPESIFIK
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = if (isTxd) stringResource(R.string.more_actions_txd_section) else stringResource(R.string.more_actions_img_section),
-                    style = SectionHeaderStyle,
-                    color = MaterialTheme.colorScheme.primary
-                )
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                SectionLabel(if (isTxd) stringResource(R.string.more_actions_txd_section) else stringResource(R.string.more_actions_img_section))
 
                 Card(
-                    shape = RoundedCornerShape(20.dp),
+                    shape = MaterialTheme.shapes.medium,
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     modifier = Modifier.fillMaxWidth()
@@ -94,7 +92,7 @@ fun MoreActionsBottomSheet(
                         )
 
                         if (isTxd && onAddTextures != null) {
-                            HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                             MoreActionRow(
                                 icon = Icons.Outlined.AddPhotoAlternate,
                                 title = stringResource(R.string.add_new_texture),
@@ -107,7 +105,7 @@ fun MoreActionsBottomSheet(
                         }
 
                         if (isTxd && onImportFromTxd != null) {
-                            HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                             MoreActionRow(
                                 icon = Icons.Outlined.FolderZip,
                                 title = stringResource(R.string.import_from_txd),
@@ -120,7 +118,7 @@ fun MoreActionsBottomSheet(
                         }
 
                         if (isTxd && onToggleTxdViewMode != null) {
-                            HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                             MoreActionRow(
                                 icon = if (isLargeImage) Icons.Outlined.ViewCompact else Icons.Outlined.PhotoSizeSelectActual,
                                 title = if (isLargeImage) stringResource(R.string.view_large_thumbnails) else stringResource(R.string.view_small_thumbnails),
@@ -133,7 +131,7 @@ fun MoreActionsBottomSheet(
                         }
 
                         if (onRebuildArchive != null && !isTxd) {
-                            HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                             MoreActionRow(
                                 icon = Icons.Outlined.Build,
                                 title = stringResource(R.string.rebuild_archive),
@@ -146,7 +144,7 @@ fun MoreActionsBottomSheet(
                         }
 
                         if (onRenameFile != null) {
-                            HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                             MoreActionRow(
                                 icon = Icons.Outlined.DriveFileRenameOutline,
                                 title = stringResource(R.string.rename_file),
@@ -161,16 +159,11 @@ fun MoreActionsBottomSheet(
                 }
             }
 
-            // Grup: KELUAR & TUTUP BERKAS
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = stringResource(R.string.session_management),
-                    style = SectionHeaderStyle,
-                    color = MaterialTheme.colorScheme.primary
-                )
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                SectionLabel(stringResource(R.string.session_management))
 
                 Card(
-                    shape = RoundedCornerShape(20.dp),
+                    shape = MaterialTheme.shapes.medium,
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     modifier = Modifier.fillMaxWidth()
@@ -179,7 +172,7 @@ fun MoreActionsBottomSheet(
                         icon = Icons.Outlined.Close,
                         title = stringResource(R.string.close_file),
                         subtitle = if (isFileBusy) stringResource(R.string.waiting_for_process) else stringResource(R.string.close_file_return_home),
-                        iconTint = if (isFileBusy) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
+                        iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
                         isEnabled = !isFileBusy,
                         onClick = {
                             onDismissRequest()
@@ -207,9 +200,9 @@ fun MoreActionRow(
             .fillMaxWidth()
             .heightIn(min = 56.dp)
             .clickable(enabled = isEnabled, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .padding(horizontal = Spacing.l, vertical = Spacing.m),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp)
+        horizontalArrangement = Arrangement.spacedBy(Spacing.m)
     ) {
         Icon(
             imageVector = icon,
@@ -228,14 +221,6 @@ fun MoreActionRow(
                 text = subtitle,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha)
-            )
-        }
-        if (isEnabled) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                modifier = Modifier.size(18.dp)
             )
         }
     }

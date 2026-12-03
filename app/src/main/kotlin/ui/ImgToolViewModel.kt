@@ -4,7 +4,6 @@ import com.onlasdan.studio.Constants
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -17,6 +16,7 @@ import com.onlasdan.studio.txd.TextureImportOptions
 import com.onlasdan.studio.txd.TextureNames
 import com.onlasdan.studio.txd.TxdEntry
 import com.onlasdan.studio.txd.TxdStore
+import com.onlasdan.studio.util.ImageDecode
 import com.onlasdan.studio.util.ShizukuManager
 import com.onlasdan.studio.util.StorageHelper
 import kotlinx.coroutines.Dispatchers
@@ -36,8 +36,12 @@ import com.onlasdan.studio.core.NativeCore
 import com.onlasdan.studio.util.AppSettings
 import com.onlasdan.studio.util.LauncherFileType
 import com.onlasdan.studio.util.ParentArchiveInfo
+import com.onlasdan.studio.util.PathGuard
 import com.onlasdan.studio.util.WindowLauncher
 import com.onlasdan.studio.util.WindowMode
+
+/** Entries per batch-extract call: one JNI call per chunk instead of per file. */
+private const val EXTRACT_BATCH = 32
 
 data class ImgToolUiState(
     val archive: ImgArchive? = null,
@@ -330,16 +334,17 @@ class ImgToolViewModel : ViewModel() {
             _uiState.update { it.copy(isLoading = true, statusMessage = "Extracting ${entry.cleanName}...") }
             try {
                 withContext(Dispatchers.IO) {
+                    val safeName = PathGuard.requireSafeComponent(entry.cleanName)
                     if (isShizuku && destRestrictedPath != null) {
-                        val tempFile = File.createTempFile("extract_", entry.cleanName)
+                        val tempFile = File.createTempFile("extract_", ".tmp")
                         archive.extract(entry, tempFile)
-                        val remoteDest = "$destRestrictedPath/${entry.cleanName}"
+                        val remoteDest = "$destRestrictedPath/$safeName"
                         if (!ShizukuManager.copyFromLocal(tempFile, remoteDest)) {
                             throw IOException("Failed to write ${entry.cleanName} to $destRestrictedPath")
                         }
                         tempFile.delete()
                     } else {
-                        val target = File(destinationDir, entry.cleanName)
+                        val target = PathGuard.resolveChild(destinationDir, entry.cleanName)
                         archive.extract(entry, target)
                     }
                 }
@@ -360,6 +365,46 @@ class ImgToolViewModel : ViewModel() {
         }
     }
 
+    /**
+     * Extracts [entries] into [destinationDir] in [EXTRACT_BATCH]-sized calls
+     * so Rust opens the archive once per chunk. Returns how many entries were
+     * skipped for unsafe names. Per-entry "Extracting" progress is kept; the
+     * final message reports the chunk total instead of one "Finished" per file.
+     */
+    private fun extractLocalChunked(
+        archive: ImgArchive,
+        entries: List<ImgEntry>,
+        destinationDir: File,
+        onProgress: (Int, Int, String) -> Unit
+    ): Int {
+        var skipped = 0
+        val batchEntries = ArrayList<ImgEntry>(EXTRACT_BATCH)
+        val batchDests = ArrayList<File>(EXTRACT_BATCH)
+        fun flush() {
+            if (batchEntries.isEmpty()) return
+            archive.extractMany(batchEntries, batchDests)
+            batchEntries.clear()
+            batchDests.clear()
+        }
+        for ((idx, entry) in entries.withIndex()) {
+            try {
+                PathGuard.requireSafeComponent(entry.cleanName)
+                onProgress(idx, entries.size, "Extracting ${entry.cleanName} (${idx + 1}/${entries.size})")
+                batchEntries.add(entry)
+                batchDests.add(PathGuard.resolveChild(destinationDir, entry.cleanName))
+                if (batchEntries.size >= EXTRACT_BATCH) flush()
+            } catch (e: SecurityException) {
+                skipped++
+                onProgress(idx, entries.size, "Skipping ${entry.cleanName}: unsafe name")
+            }
+        }
+        flush()
+        if (entries.isNotEmpty()) {
+            onProgress(entries.size, entries.size, "Finished ${entries.size - skipped} files")
+        }
+        return skipped
+    }
+
     fun extractSelected(destinationDir: File, isShizuku: Boolean = false, destRestrictedPath: String? = null) {
         val selected = _uiState.value.selectedEntries.toList()
         if (selected.isEmpty()) return
@@ -369,6 +414,7 @@ class ImgToolViewModel : ViewModel() {
         _uiState.update { it.copy(selectedEntries = emptySet(), isSelecting = false, isLoading = true) }
 
         viewModelScope.launch {
+            var skipped = 0
             val res = ProcessRepositoryLocator.get().executeProcess(
                 type = ProcessType.EXPORT_ALL,
                 targetFile = archive.imgFile.absolutePath,
@@ -376,21 +422,27 @@ class ImgToolViewModel : ViewModel() {
             ) { onProgress ->
                 try {
                     withContext(Dispatchers.IO) {
-                        for ((idx, entry) in selected.withIndex()) {
-                            onProgress(idx, selected.size, "Extracting ${entry.cleanName} (${idx + 1}/${selected.size})")
-                            if (isShizuku && destRestrictedPath != null) {
-                                val tempFile = File.createTempFile("extract_", entry.cleanName)
+                        if (isShizuku && destRestrictedPath != null) {
+                            for ((idx, entry) in selected.withIndex()) {
+                                val safeName = try {
+                                    PathGuard.requireSafeComponent(entry.cleanName)
+                                } catch (e: SecurityException) {
+                                    skipped++
+                                    onProgress(idx, selected.size, "Skipping ${entry.cleanName}: unsafe name")
+                                    continue
+                                }
+                                onProgress(idx, selected.size, "Extracting ${entry.cleanName} (${idx + 1}/${selected.size})")
+                                val tempFile = File.createTempFile("extract_", ".tmp")
                                 archive.extract(entry, tempFile)
-                                val remoteDest = "$destRestrictedPath/${entry.cleanName}"
+                                val remoteDest = "$destRestrictedPath/$safeName"
                                 if (!ShizukuManager.copyFromLocal(tempFile, remoteDest)) {
                                     throw IOException("Failed to write ${entry.cleanName} to $destRestrictedPath")
                                 }
                                 tempFile.delete()
-                            } else {
-                                val target = File(destinationDir, entry.cleanName)
-                                archive.extract(entry, target)
+                                onProgress(idx + 1, selected.size, "Finished ${entry.cleanName}")
                             }
-                            onProgress(idx + 1, selected.size, "Finished ${entry.cleanName}")
+                        } else {
+                            skipped = extractLocalChunked(archive, selected, destinationDir, onProgress)
                         }
                     }
                     Result.success(Unit)
@@ -405,7 +457,13 @@ class ImgToolViewModel : ViewModel() {
                     progress = null,
                     selectedEntries = emptySet(),
                     isSelecting = false,
-                    statusMessage = if (res.isSuccess) "Extracted ${selected.size} files to ${destinationDir.name}" else null,
+                    statusMessage = if (res.isSuccess) {
+                        if (skipped > 0) {
+                            "Extracted ${selected.size - skipped} files to ${destinationDir.name} ($skipped skipped: unsafe names)"
+                        } else {
+                            "Extracted ${selected.size} files to ${destinationDir.name}"
+                        }
+                    } else null,
                     errorMessage = res.exceptionOrNull()?.localizedMessage
                 )
             }
@@ -420,6 +478,7 @@ class ImgToolViewModel : ViewModel() {
         _uiState.update { it.copy(selectedEntries = emptySet(), isSelecting = false, isLoading = true) }
 
         viewModelScope.launch {
+            var skipped = 0
             val res = ProcessRepositoryLocator.get().executeProcess(
                 type = ProcessType.ADD_ENTRY,
                 targetFile = targetImgFile.absolutePath,
@@ -431,8 +490,14 @@ class ImgToolViewModel : ViewModel() {
                         val cacheDir = File(targetImgFile.parentFile ?: File("/tmp"), ".export_cache").apply { mkdirs() }
                         try {
                             for ((idx, entry) in selected.withIndex()) {
+                                val tempEntryFile = try {
+                                    PathGuard.resolveChild(cacheDir, entry.cleanName)
+                                } catch (e: SecurityException) {
+                                    skipped++
+                                    onProgress(idx, selected.size, "Skipping ${entry.cleanName}: unsafe name")
+                                    continue
+                                }
                                 onProgress(idx, selected.size, "Extracting ${entry.cleanName} (${idx + 1}/${selected.size})")
-                                val tempEntryFile = File(cacheDir, entry.cleanName)
                                 archive.extract(entry, tempEntryFile)
                                 onProgress(idx, selected.size, "Adding ${entry.cleanName} to ${targetImgFile.name}")
                                 targetArchive.add(tempEntryFile, entry.cleanName)
@@ -455,7 +520,13 @@ class ImgToolViewModel : ViewModel() {
                     progress = null,
                     selectedEntries = emptySet(),
                     isSelecting = false,
-                    statusMessage = if (res.isSuccess) "Exported ${selected.size} files to ${targetImgFile.name}" else null,
+                    statusMessage = if (res.isSuccess) {
+                        if (skipped > 0) {
+                            "Exported ${selected.size - skipped} files to ${targetImgFile.name} ($skipped skipped: unsafe names)"
+                        } else {
+                            "Exported ${selected.size} files to ${targetImgFile.name}"
+                        }
+                    } else null,
                     errorMessage = res.exceptionOrNull()?.localizedMessage
                 )
             }
@@ -471,6 +542,7 @@ class ImgToolViewModel : ViewModel() {
         _uiState.update { it.copy(isLoading = true) }
 
         viewModelScope.launch {
+            var skipped = 0
             val res = ProcessRepositoryLocator.get().executeProcess(
                 type = ProcessType.EXPORT_ALL,
                 targetFile = archive.imgFile.absolutePath,
@@ -478,21 +550,27 @@ class ImgToolViewModel : ViewModel() {
             ) { onProgress ->
                 try {
                     withContext(Dispatchers.IO) {
-                        for ((idx, entry) in allEntries.withIndex()) {
-                            onProgress(idx, allEntries.size, "Extracting ${entry.cleanName} (${idx + 1}/${allEntries.size})")
-                            if (isShizuku && destRestrictedPath != null) {
-                                val tempFile = File.createTempFile("extract_", entry.cleanName)
+                        if (isShizuku && destRestrictedPath != null) {
+                            for ((idx, entry) in allEntries.withIndex()) {
+                                val safeName = try {
+                                    PathGuard.requireSafeComponent(entry.cleanName)
+                                } catch (e: SecurityException) {
+                                    skipped++
+                                    onProgress(idx, allEntries.size, "Skipping ${entry.cleanName}: unsafe name")
+                                    continue
+                                }
+                                onProgress(idx, allEntries.size, "Extracting ${entry.cleanName} (${idx + 1}/${allEntries.size})")
+                                val tempFile = File.createTempFile("extract_", ".tmp")
                                 archive.extract(entry, tempFile)
-                                val remoteDest = "$destRestrictedPath/${entry.cleanName}"
+                                val remoteDest = "$destRestrictedPath/$safeName"
                                 if (!ShizukuManager.copyFromLocal(tempFile, remoteDest)) {
                                     throw IOException("Failed to write ${entry.cleanName} to $destRestrictedPath")
                                 }
                                 tempFile.delete()
-                            } else {
-                                val target = File(destinationDir, entry.cleanName)
-                                archive.extract(entry, target)
+                                onProgress(idx + 1, allEntries.size, "Finished ${entry.cleanName}")
                             }
-                            onProgress(idx + 1, allEntries.size, "Finished ${entry.cleanName}")
+                        } else {
+                            skipped = extractLocalChunked(archive, allEntries, destinationDir, onProgress)
                         }
                     }
                     Result.success(Unit)
@@ -505,7 +583,13 @@ class ImgToolViewModel : ViewModel() {
                 it.copy(
                     isLoading = false,
                     progress = null,
-                    statusMessage = if (res.isSuccess) "Extracted ${allEntries.size} files to ${destinationDir.name}" else null,
+                    statusMessage = if (res.isSuccess) {
+                        if (skipped > 0) {
+                            "Extracted ${allEntries.size - skipped} files to ${destinationDir.name} ($skipped skipped: unsafe names)"
+                        } else {
+                            "Extracted ${allEntries.size} files to ${destinationDir.name}"
+                        }
+                    } else null,
                     errorMessage = res.exceptionOrNull()?.localizedMessage
                 )
             }
@@ -730,7 +814,9 @@ class ImgToolViewModel : ViewModel() {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, statusMessage = "Extracting and reading ${imgEntry.cleanName}...") }
             try {
-                val tempTxdFile = File(context.cacheDir, "opened_txd_" + imgEntry.cleanName)
+                // The archive entry name is untrusted; a cache-unique safe name is
+                // used instead so it can never shape the staging path.
+                val tempTxdFile = File(context.cacheDir, "opened_txd_${System.nanoTime()}.txd")
                 withContext(Dispatchers.IO) {
                     archive.extract(imgEntry, tempTxdFile)
                 }
@@ -868,7 +954,7 @@ class ImgToolViewModel : ViewModel() {
             try {
                 withContext(Dispatchers.IO) {
                     destinationDir.mkdirs()
-                    val targetFile = File(destinationDir, "${entry.name}.png")
+                    val targetFile = PathGuard.resolveChild(destinationDir, "${entry.name}.png")
                     targetFile.outputStream().use { out ->
                         bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
                     }
@@ -897,6 +983,7 @@ class ImgToolViewModel : ViewModel() {
 
         viewModelScope.launch {
             _uiState.update { it.copy(isTxdLoading = true) }
+            var skipped = 0
             val res = ProcessRepositoryLocator.get().executeProcess(
                 type = ProcessType.EXPORT_ALL,
                 targetFile = targetName,
@@ -908,7 +995,13 @@ class ImgToolViewModel : ViewModel() {
                         destinationDir.mkdirs()
                         for ((idx, entry) in list.withIndex()) {
                             val bmp = entry.bitmap ?: continue
-                            val targetFile = File(destinationDir, "${entry.name}.png")
+                            val targetFile = try {
+                                PathGuard.resolveChild(destinationDir, "${entry.name}.png")
+                            } catch (e: SecurityException) {
+                                skipped++
+                                onProgress(idx + 1, list.size, "Skipping ${entry.name}: unsafe name")
+                                continue
+                            }
                             targetFile.outputStream().use { out ->
                                 bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
                             }
@@ -925,7 +1018,10 @@ class ImgToolViewModel : ViewModel() {
             _uiState.update {
                 it.copy(
                     isTxdLoading = false,
-                    statusMessage = if (res.isSuccess) "Exported ${list.size} textures to ${destinationDir.name}" else null,
+                    statusMessage = if (res.isSuccess) {
+                        "Exported ${list.size} textures to ${destinationDir.name}" +
+                            if (skipped > 0) " ($skipped skipped: unsafe names)" else ""
+                    } else null,
                     errorMessage = res.exceptionOrNull()?.localizedMessage
                 )
             }
@@ -938,6 +1034,7 @@ class ImgToolViewModel : ViewModel() {
 
         viewModelScope.launch {
             _uiState.update { it.copy(isTxdLoading = true) }
+            var skipped = 0
             val res = ProcessRepositoryLocator.get().executeProcess(
                 type = ProcessType.EXPORT_ALL,
                 targetFile = targetName,
@@ -949,7 +1046,13 @@ class ImgToolViewModel : ViewModel() {
                         destinationDir.mkdirs()
                         for ((idx, entry) in entries.withIndex()) {
                             val bmp = entry.bitmap ?: continue
-                            val targetFile = File(destinationDir, "${entry.name}.png")
+                            val targetFile = try {
+                                PathGuard.resolveChild(destinationDir, "${entry.name}.png")
+                            } catch (e: SecurityException) {
+                                skipped++
+                                onProgress(idx + 1, entries.size, "Skipping ${entry.name}: unsafe name")
+                                continue
+                            }
                             targetFile.outputStream().use { out ->
                                 bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
                             }
@@ -966,7 +1069,10 @@ class ImgToolViewModel : ViewModel() {
             _uiState.update {
                 it.copy(
                     isTxdLoading = false,
-                    statusMessage = if (res.isSuccess) "Exported ${entries.size} textures to ${destinationDir.name}" else null,
+                    statusMessage = if (res.isSuccess) {
+                        "Exported ${entries.size} textures to ${destinationDir.name}" +
+                            if (skipped > 0) " ($skipped skipped: unsafe names)" else ""
+                    } else null,
                     errorMessage = res.exceptionOrNull()?.localizedMessage
                 )
             }
@@ -997,7 +1103,7 @@ class ImgToolViewModel : ViewModel() {
                         File(imagePath)
                     }
 
-                    val newBitmap = BitmapFactory.decodeFile(imageFile.absolutePath)
+                    val newBitmap = ImageDecode.decodeBounded(imageFile.absolutePath)
                         ?: throw IOException("Failed to read image file: ${imageFile.name}")
 
                     if (imageFile != File(imagePath)) {
@@ -1095,7 +1201,7 @@ class ImgToolViewModel : ViewModel() {
                                 File(imagePath)
                             }
 
-                            val newBitmap = BitmapFactory.decodeFile(imageFile.absolutePath)
+                            val newBitmap = ImageDecode.decodeBounded(imageFile.absolutePath)
                             if (imageFile != File(imagePath)) {
                                 imageFile.delete()
                             }
@@ -1187,7 +1293,7 @@ class ImgToolViewModel : ViewModel() {
                         } else {
                             File(imagePath)
                         }
-                        val bitmap = BitmapFactory.decodeFile(imageFile.absolutePath)
+                        val bitmap = ImageDecode.decodeBounded(imageFile.absolutePath)
                         if (imageFile != File(imagePath)) {
                             imageFile.delete()
                         }
@@ -1573,6 +1679,7 @@ class ImgToolViewModel : ViewModel() {
             _uiState.update { it.copy(isTxdLoading = true) }
             var exportedTextures = 0
             var failedFiles = 0
+            var skippedTextures = 0
             val res = ProcessRepositoryLocator.get().executeProcess(
                 type = ProcessType.EXPORT_ALL,
                 targetFile = destinationDir.absolutePath,
@@ -1595,11 +1702,22 @@ class ImgToolViewModel : ViewModel() {
                                     File(path)
                                 }
                                 val parser = TxdStore.load(localFile)
-                                val outDir = if (createSubfolders) File(destinationDir, baseName) else destinationDir
+                                val outDir = if (createSubfolders) {
+                                    // baseName comes from a user-picked file path; keep it
+                                    // a single safe component (FS limit is 255).
+                                    PathGuard.resolveChild(destinationDir, baseName, maxLength = 255)
+                                } else {
+                                    destinationDir
+                                }
                                 outDir.mkdirs()
                                 for (entry in parser.entries) {
                                     val bmp = entry.bitmap ?: continue
-                                    val targetFile = File(outDir, "${entry.name}.png")
+                                    val targetFile = try {
+                                        PathGuard.resolveChild(outDir, "${entry.name}.png")
+                                    } catch (e: SecurityException) {
+                                        skippedTextures++
+                                        continue
+                                    }
                                     targetFile.outputStream().use { out ->
                                         bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
                                     }
@@ -1629,7 +1747,8 @@ class ImgToolViewModel : ViewModel() {
                     isTxdLoading = false,
                     statusMessage = if (res.isSuccess) {
                         "Multi-TXD export done: $exportedTextures textures from ${txdFiles.size - failedFiles} files" +
-                            if (failedFiles > 0) " ($failedFiles files failed)" else ""
+                            (if (failedFiles > 0) " ($failedFiles files failed)" else "") +
+                            (if (skippedTextures > 0) " ($skippedTextures unsafe names skipped)" else "")
                     } else null,
                     errorMessage = res.exceptionOrNull()?.localizedMessage
                 )

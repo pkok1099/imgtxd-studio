@@ -1,50 +1,35 @@
 package com.onlasdan.studio.ui
 
-import android.app.Application
-import android.widget.Toast
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
-import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.ViewModelProvider
-import androidx.lifecycle.ViewModelStoreOwner
 import com.onlasdan.studio.R
 import com.onlasdan.studio.ui.framework.ContextualDockItem
+import com.onlasdan.studio.ui.framework.DockTrailingSpace
+import com.onlasdan.studio.ui.framework.LembaranLineRow
+import com.onlasdan.studio.ui.framework.LembaranSectionHeader
+import com.onlasdan.studio.ui.framework.LembaranSwitch
 import com.onlasdan.studio.ui.framework.ToolPageScaffold
+import com.onlasdan.studio.ui.framework.dockInsetBottom
 import com.onlasdan.studio.ui.settings.RuntimeSettingsSheet
-import com.onlasdan.studio.ui.settings.RuntimeSettingsViewModel
 import com.onlasdan.studio.ui.sheets.AboutBottomSheet
-import com.onlasdan.studio.ui.theme.SectionHeaderStyle
 import com.onlasdan.studio.ui.theme.SemanticColors
+import com.onlasdan.studio.ui.theme.Spacing
 import com.onlasdan.studio.util.AppSettings
-import com.onlasdan.studio.util.ShizukuManager
+import com.onlasdan.studio.util.ThemeMode
 import com.onlasdan.studio.util.WindowMode
 import kotlinx.coroutines.launch
 
 /**
- * Dedicated Settings & System Screen.
- * Contains:
- * - Shizuku Status & Access management
- * - Window Mode (Multi-Window vs Single-Window)
- * - Theme & Appearance info (Noir & Blush)
- * - Runtime Process & Memory Budget Settings
- * - About & License information
+ * Settings as Lembaran Naik line rows inside the rising sheet. The theme
+ * selector writes to AppSettings/DataStore and the whole app recomposes with
+ * the chosen sheet palette immediately.
  */
 @Composable
 fun SettingsScreen(
@@ -55,6 +40,8 @@ fun SettingsScreen(
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
     val currentWindowMode by AppSettings.getWindowModeFlow(context).collectAsState(initial = AppSettings.cachedWindowMode)
+    val currentThemeMode by AppSettings.getThemeModeFlow(context).collectAsState(initial = AppSettings.cachedThemeMode)
+    val currentDynamicColor by AppSettings.getDynamicColorFlow(context).collectAsState(initial = AppSettings.cachedDynamicColor)
 
     var showRuntimeSettingsSheet by remember { mutableStateOf(false) }
     var showAboutSheet by remember { mutableStateOf(false) }
@@ -64,355 +51,170 @@ fun SettingsScreen(
         subtitle = stringResource(R.string.settings_subtitle),
         isShizukuActive = isShizukuActive,
         onShizukuClick = onShizukuClick,
-        dockItems = dockItems
-    ) { paddingValues ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(paddingValues)
+        dockItems = dockItems,
+        heroKicker = stringResource(R.string.lembaran_hero_settings),
+        heroValue = stringResource(R.string.app_version_short),
+        heroMeta = stringResource(R.string.settings_subtitle)
+    ) { _ ->
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = 24.dp,
+                end = 24.dp,
+                top = 0.dp,
+                bottom = dockInsetBottom()
+            ),
+            verticalArrangement = Arrangement.spacedBy(Spacing.xl)
         ) {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(
-                    start = 16.dp,
-                    end = 16.dp,
-                    top = 12.dp,
-                    bottom = 100.dp
-                ),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                // Section: SHIZUKU & SYSTEM PERMISSIONS
-                item(key = "settings_shizuku_section") {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            text = stringResource(R.string.shizuku_system_access_section),
-                            style = SectionHeaderStyle,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(start = 4.dp)
-                        )
-                        Card(
-                            shape = RoundedCornerShape(20.dp),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        if (!ShizukuManager.isShizukuAvailable()) {
-                                            Toast.makeText(context, context.getString(R.string.shizuku_not_detected_open_app), Toast.LENGTH_LONG).show()
-                                        } else if (!ShizukuManager.hasPermission()) {
-                                            ShizukuManager.requestPermission()
-                                        } else {
-                                            Toast.makeText(context, context.getString(R.string.shizuku_active_toast), Toast.LENGTH_SHORT).show()
-                                        }
-                                    }
-                                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(14.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(40.dp)
-                                        .background(
-                                            if (isShizukuActive) SemanticColors.SuccessContainer else SemanticColors.WarningContainer,
-                                            CircleShape
-                                        ),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Bolt,
-                                        contentDescription = null,
-                                        tint = if (isShizukuActive) SemanticColors.Success else SemanticColors.Warning,
-                                        modifier = Modifier.size(22.dp)
-                                    )
+            item(key = "settings_shizuku_layer") {
+                SettingsLayer(label = stringResource(R.string.shizuku_system_access_section)) {
+                    LembaranLineRow(
+                        title = stringResource(R.string.shizuku_access_status),
+                        subtitle = if (isShizukuActive) {
+                            stringResource(R.string.shizuku_full_access)
+                        } else {
+                            stringResource(R.string.shizuku_not_granted_desc)
+                        },
+                        onClick = onShizukuClick,
+                        trailing = {
+                            Text(
+                                text = if (isShizukuActive) {
+                                    stringResource(R.string.shizuku_connected)
+                                } else {
+                                    stringResource(R.string.shizuku_state_not_granted)
+                                },
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (isShizukuActive) SemanticColors.Success else SemanticColors.Warning
+                            )
+                        }
+                    )
+                }
+            }
+
+            item(key = "settings_theme_layer") {
+                SettingsLayer(label = stringResource(R.string.theme_mode_title)) {
+                    ThemeMode.entries.forEach { mode ->
+                        val isSelected = mode == currentThemeMode
+                        LembaranLineRow(
+                            title = stringResource(
+                                if (mode == ThemeMode.LIGHT) R.string.theme_light else R.string.theme_dark
+                            ),
+                            subtitle = stringResource(
+                                if (mode == ThemeMode.LIGHT) R.string.theme_light_desc else R.string.theme_dark_desc
+                            ),
+                            onClick = {
+                                coroutineScope.launch {
+                                    AppSettings.setThemeMode(context, mode)
                                 }
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = stringResource(R.string.shizuku_access_status),
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Text(
-                                        text = if (isShizukuActive) stringResource(R.string.shizuku_full_access)
-                                        else stringResource(R.string.shizuku_not_granted_desc),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                AssistChip(
+                            },
+                            showDivider = true,
+                            trailing = {
+                                RadioButton(
+                                    selected = isSelected,
                                     onClick = {
-                                        if (!ShizukuManager.isShizukuAvailable()) {
-                                            Toast.makeText(context, context.getString(R.string.shizuku_not_detected_short), Toast.LENGTH_SHORT).show()
-                                        } else if (!ShizukuManager.hasPermission()) {
-                                            ShizukuManager.requestPermission()
-                                        } else {
-                                            Toast.makeText(context, context.getString(R.string.shizuku_status_active), Toast.LENGTH_SHORT).show()
+                                        coroutineScope.launch {
+                                            AppSettings.setThemeMode(context, mode)
                                         }
                                     },
-                                    shape = CircleShape,
-                                    label = { Text(if (isShizukuActive) stringResource(R.string.shizuku_connected) else stringResource(R.string.shizuku_connect), style = MaterialTheme.typography.labelSmall) },
-                                    colors = AssistChipDefaults.assistChipColors(
-                                        containerColor = if (isShizukuActive) SemanticColors.SuccessContainer else SemanticColors.WarningContainer,
-                                        labelColor = if (isShizukuActive) SemanticColors.OnSuccessContainer else SemanticColors.OnWarningContainer
+                                    colors = RadioButtonDefaults.colors(
+                                        selectedColor = MaterialTheme.colorScheme.primary,
+                                        unselectedColor = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 )
                             }
-                        }
-                    }
-                }
-
-                // Section: WINDOW MODE (MULTI-WINDOW)
-                item(key = "settings_window_mode_section") {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            text = stringResource(R.string.window_mode_section),
-                            style = SectionHeaderStyle,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(start = 4.dp)
                         )
-                        Card(
-                            shape = RoundedCornerShape(20.dp),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                WindowMode.entries.forEach { mode ->
-                                    val isSelected = (mode == currentWindowMode)
-                                    Surface(
-                                        shape = RoundedCornerShape(16.dp),
-                                        color = if (isSelected)
-                                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
-                                        else
-                                            MaterialTheme.colorScheme.surfaceContainer,
-                                        border = if (isSelected)
-                                            BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.6f))
-                                        else
-                                            null,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clip(RoundedCornerShape(16.dp))
-                                            .clickable {
-                                                coroutineScope.launch {
-                                                    AppSettings.setWindowMode(context, mode)
-                                                }
-                                            }
-                                    ) {
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(12.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            RadioButton(
-                                                selected = isSelected,
-                                                onClick = {
-                                                    coroutineScope.launch {
-                                                        AppSettings.setWindowMode(context, mode)
-                                                    }
-                                                },
-                                                colors = RadioButtonDefaults.colors(
-                                                    selectedColor = MaterialTheme.colorScheme.primary,
-                                                    unselectedColor = MaterialTheme.colorScheme.outline
-                                                )
-                                            )
-                                            Spacer(modifier = Modifier.width(8.dp))
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(
-                                                    text = mode.title,
-                                                    style = MaterialTheme.typography.bodyLarge,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                                                )
-                                                Spacer(modifier = Modifier.height(2.dp))
-                                                Text(
-                                                    text = mode.description,
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                )
-                                            }
+                    }
+                    LembaranLineRow(
+                        title = stringResource(R.string.theme_dynamic_color),
+                        subtitle = stringResource(R.string.theme_dynamic_color_desc),
+                        onClick = {
+                            coroutineScope.launch {
+                                AppSettings.setDynamicColor(context, !currentDynamicColor)
+                            }
+                        },
+                        showDivider = false,
+                        trailing = {
+                            LembaranSwitch(
+                                checked = currentDynamicColor,
+                                onCheckedChange = { enabled ->
+                                    coroutineScope.launch {
+                                        AppSettings.setDynamicColor(context, enabled)
+                                    }
+                                }
+                            )
+                        }
+                    )
+                }
+            }
+
+            item(key = "settings_window_mode_layer") {
+                SettingsLayer(label = stringResource(R.string.window_mode_section)) {
+                    WindowMode.entries.forEachIndexed { index, mode ->
+                        val isSelected = (mode == currentWindowMode)
+                        LembaranLineRow(
+                            title = mode.title,
+                            subtitle = mode.description,
+                            onClick = {
+                                coroutineScope.launch {
+                                    AppSettings.setWindowMode(context, mode)
+                                }
+                            },
+                            showDivider = index != WindowMode.entries.lastIndex,
+                            trailing = {
+                                RadioButton(
+                                    selected = isSelected,
+                                    onClick = {
+                                        coroutineScope.launch {
+                                            AppSettings.setWindowMode(context, mode)
                                         }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // Section: THEME & RUNTIME PROCESS
-                item(key = "settings_appearance_runtime_section") {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            text = stringResource(R.string.theme_runtime_settings_section),
-                            style = SectionHeaderStyle,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(start = 4.dp)
-                        )
-                        Card(
-                            shape = RoundedCornerShape(20.dp),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(modifier = Modifier.fillMaxWidth()) {
-                                // Theme item
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(14.dp)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(40.dp)
-                                            .background(MaterialTheme.colorScheme.surfaceContainerHighest, CircleShape),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Outlined.Palette,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(22.dp)
-                                        )
-                                    }
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = stringResource(R.string.noir_blush_theme),
-                                            style = MaterialTheme.typography.bodyLarge,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                        Text(
-                                            text = stringResource(R.string.noir_blush_theme_desc),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                    Text(
-                                        text = stringResource(R.string.theme_active_status),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.primary
+                                    },
+                                    colors = RadioButtonDefaults.colors(
+                                        selectedColor = MaterialTheme.colorScheme.primary,
+                                        unselectedColor = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
-                                }
-
-                                HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
-
-                                // Runtime process settings item
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable { showRuntimeSettingsSheet = true }
-                                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(14.dp)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(40.dp)
-                                            .background(MaterialTheme.colorScheme.surfaceContainerHighest, CircleShape),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Outlined.Memory,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(22.dp)
-                                        )
-                                    }
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = stringResource(R.string.runtime_process_mem_budget),
-                                            style = MaterialTheme.typography.bodyLarge,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                        Text(
-                                            text = stringResource(R.string.runtime_process_mem_budget_desc),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // Section: ABOUT
-                item(key = "settings_about_section") {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            text = stringResource(R.string.app_info_section),
-                            style = SectionHeaderStyle,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(start = 4.dp)
-                        )
-                        Card(
-                            shape = RoundedCornerShape(20.dp),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { showAboutSheet = true }
-                                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(14.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(40.dp)
-                                        .background(MaterialTheme.colorScheme.surfaceContainerHighest, CircleShape),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Info,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(22.dp)
-                                    )
-                                }
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = stringResource(R.string.about_app_item_title),
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Text(
-                                        text = stringResource(R.string.about_app_item_desc),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                                    modifier = Modifier.size(18.dp)
                                 )
                             }
-                        }
+                        )
                     }
                 }
+            }
+
+            item(key = "settings_runtime_layer") {
+                SettingsLayer(label = stringResource(R.string.runtime_settings_section)) {
+                    LembaranLineRow(
+                        title = stringResource(R.string.runtime_process_mem_budget),
+                        subtitle = stringResource(R.string.runtime_process_mem_budget_desc),
+                        onClick = { showRuntimeSettingsSheet = true },
+                        trailing = {
+                            Text(
+                                text = "›",
+                                style = MaterialTheme.typography.titleLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    )
+                }
+            }
+
+            item(key = "settings_about_layer") {
+                SettingsLayer(label = stringResource(R.string.app_info_section)) {
+                    LembaranLineRow(
+                        title = stringResource(R.string.about_app_item_title),
+                        subtitle = stringResource(R.string.about_app_item_desc),
+                        onClick = { showAboutSheet = true },
+                        trailing = {
+                            Text(
+                                text = "›",
+                                style = MaterialTheme.typography.titleLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    )
+                }
+            }
+
+            item(key = "settings_trailing_space") {
+                Spacer(modifier = Modifier.height(DockTrailingSpace))
             }
         }
     }
@@ -423,5 +225,16 @@ fun SettingsScreen(
 
     if (showAboutSheet) {
         AboutBottomSheet(onDismissRequest = { showAboutSheet = false })
+    }
+}
+
+@Composable
+private fun SettingsLayer(
+    label: String,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        LembaranSectionHeader(label)
+        Column(modifier = Modifier.fillMaxWidth(), content = content)
     }
 }

@@ -1,15 +1,11 @@
 package com.onlasdan.studio.ui
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -18,12 +14,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.onlasdan.studio.R
-import com.onlasdan.studio.ui.theme.SectionHeaderStyle
+import com.onlasdan.studio.ui.components.SectionLabel
 import com.onlasdan.studio.ui.theme.SemanticColors
+import com.onlasdan.studio.ui.theme.Spacing
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -58,33 +54,17 @@ fun QuickMenuBottomSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(18.dp)
+            verticalArrangement = Arrangement.spacedBy(Spacing.l)
         ) {
-            // Header: Avatar 48dp + Judul Serif + Subjudul
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(16.dp)
+                horizontalArrangement = Arrangement.spacedBy(Spacing.l)
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Layers,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(24.dp)
-                    )
-                }
                 Column {
                     Text(
                         text = stringResource(R.string.app_name),
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontFamily = FontFamily.Serif,
-                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.titleLarge,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
@@ -95,15 +75,10 @@ fun QuickMenuBottomSheet(
                 }
             }
 
-            // Group: NAVIGATION & GAME ENGINES
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = stringResource(R.string.primary_tools_archives),
-                    style = SectionHeaderStyle,
-                    color = MaterialTheme.colorScheme.primary
-                )
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                SectionLabel(stringResource(R.string.primary_tools_editors_section))
                 Card(
-                    shape = RoundedCornerShape(20.dp),
+                    shape = MaterialTheme.shapes.medium,
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     modifier = Modifier.fillMaxWidth()
@@ -118,7 +93,7 @@ fun QuickMenuBottomSheet(
                                 onOpenArchive()
                             }
                         )
-                        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         QuickMenuItem(
                             icon = Icons.Outlined.Image,
                             title = stringResource(R.string.menu_txd_editor),
@@ -128,7 +103,7 @@ fun QuickMenuBottomSheet(
                                 onOpenTxdEditor()
                             }
                         )
-                        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         QuickMenuItem(
                             icon = Icons.Outlined.CreateNewFolder,
                             title = stringResource(R.string.menu_txd_maker),
@@ -138,7 +113,7 @@ fun QuickMenuBottomSheet(
                                 onCreateNewTxd()
                             }
                         )
-                        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         QuickMenuItem(
                             icon = Icons.Outlined.ViewInAr,
                             title = stringResource(R.string.menu_dff_view),
@@ -148,7 +123,7 @@ fun QuickMenuBottomSheet(
                                 onInspectDff()
                             }
                         )
-                        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         QuickMenuItem(
                             icon = Icons.Outlined.Layers,
                             title = stringResource(R.string.menu_texdb_browser),
@@ -162,15 +137,10 @@ fun QuickMenuBottomSheet(
                 }
             }
 
-            // Group: MODDING & UTILITIES
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = stringResource(R.string.modding_utilities),
-                    style = SectionHeaderStyle,
-                    color = MaterialTheme.colorScheme.primary
-                )
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                SectionLabel(stringResource(R.string.modding_utilities))
                 Card(
-                    shape = RoundedCornerShape(20.dp),
+                    shape = MaterialTheme.shapes.medium,
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     modifier = Modifier.fillMaxWidth()
@@ -185,7 +155,7 @@ fun QuickMenuBottomSheet(
                                 onGameAudit()
                             }
                         )
-                        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         QuickMenuItem(
                             icon = Icons.Outlined.FileCopy,
                             title = stringResource(R.string.menu_paste_data_lines),
@@ -195,7 +165,7 @@ fun QuickMenuBottomSheet(
                                 onDataLines()
                             }
                         )
-                        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         QuickMenuItem(
                             icon = Icons.Outlined.Audiotrack,
                             title = stringResource(R.string.menu_fix_audio),
@@ -205,7 +175,7 @@ fun QuickMenuBottomSheet(
                                 onFixAudio()
                             }
                         )
-                        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         QuickMenuItem(
                             icon = Icons.Outlined.Collections,
                             title = stringResource(R.string.menu_export_multi_txd),
@@ -219,16 +189,11 @@ fun QuickMenuBottomSheet(
                 }
             }
 
-            // Group: OPERASI ARSIP (Hanya jika ada arsip aktif)
             if (hasActiveArchive) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = stringResource(R.string.archive_operations_section),
-                        style = SectionHeaderStyle,
-                        color = MaterialTheme.colorScheme.primary
-                    )
+                Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                    SectionLabel(stringResource(R.string.archive_operations_section))
                     Card(
-                        shape = RoundedCornerShape(20.dp),
+                        shape = MaterialTheme.shapes.medium,
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                         modifier = Modifier.fillMaxWidth()
@@ -243,7 +208,7 @@ fun QuickMenuBottomSheet(
                                     onAddFile()
                                 }
                             )
-                            HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                             QuickMenuItem(
                                 icon = Icons.Outlined.Checklist,
                                 title = stringResource(R.string.menu_select_all),
@@ -253,7 +218,7 @@ fun QuickMenuBottomSheet(
                                     onSelectAll()
                                 }
                             )
-                            HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                             QuickMenuItem(
                                 icon = Icons.Outlined.Checklist,
                                 title = stringResource(R.string.menu_check_health),
@@ -263,7 +228,7 @@ fun QuickMenuBottomSheet(
                                     onVerifyArchive()
                                 }
                             )
-                            HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                             QuickMenuItem(
                                 icon = Icons.Outlined.Build,
                                 title = stringResource(R.string.menu_rebuild_archive),
@@ -278,21 +243,15 @@ fun QuickMenuBottomSheet(
                 }
             }
 
-            // Group: SISTEM & PENGATURAN
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = stringResource(R.string.system_settings_section),
-                    style = SectionHeaderStyle,
-                    color = MaterialTheme.colorScheme.primary
-                )
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                SectionLabel(stringResource(R.string.system_settings_section))
                 Card(
-                    shape = RoundedCornerShape(20.dp),
+                    shape = MaterialTheme.shapes.medium,
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.fillMaxWidth()) {
-                        // Shizuku status row
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -301,9 +260,9 @@ fun QuickMenuBottomSheet(
                                     onDismissRequest()
                                     onRequestShizuku()
                                 }
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                                .padding(horizontal = Spacing.l, vertical = Spacing.m),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.m)
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.Bolt,
@@ -329,7 +288,7 @@ fun QuickMenuBottomSheet(
                                     onDismissRequest()
                                     onRequestShizuku()
                                 },
-                                shape = CircleShape,
+                                shape = MaterialTheme.shapes.small,
                                 label = { Text(if (isShizukuActive) stringResource(R.string.shizuku_badge_connected) else stringResource(R.string.shizuku_badge_check_permission), style = MaterialTheme.typography.labelSmall) },
                                 colors = AssistChipDefaults.assistChipColors(
                                     containerColor = if (isShizukuActive) SemanticColors.SuccessContainer else SemanticColors.WarningContainer,
@@ -338,9 +297,8 @@ fun QuickMenuBottomSheet(
                             )
                         }
 
-                        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-                        // Settings Item
                         QuickMenuItem(
                             icon = Icons.Outlined.Settings,
                             title = stringResource(R.string.menu_settings),
@@ -351,9 +309,8 @@ fun QuickMenuBottomSheet(
                             }
                         )
 
-                        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-                        // History Item
                         QuickMenuItem(
                             icon = Icons.Outlined.History,
                             title = stringResource(R.string.menu_operations_history),
@@ -364,9 +321,8 @@ fun QuickMenuBottomSheet(
                             }
                         )
 
-                        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-                        // About Item
                         QuickMenuItem(
                             icon = Icons.Outlined.Info,
                             title = stringResource(R.string.menu_about),
@@ -396,9 +352,9 @@ private fun QuickMenuItem(
             .fillMaxWidth()
             .heightIn(min = 56.dp)
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = Spacing.l, vertical = Spacing.m),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp)
+        horizontalArrangement = Arrangement.spacedBy(Spacing.m)
     ) {
         Icon(
             imageVector = icon,
@@ -421,11 +377,5 @@ private fun QuickMenuItem(
                 )
             }
         }
-        Icon(
-            imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-            modifier = Modifier.size(20.dp)
-        )
     }
 }

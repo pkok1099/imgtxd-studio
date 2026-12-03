@@ -16,7 +16,7 @@
 
 | Channel | Version | Direct APK download | Release notes |
 |---|---|---|---|
-| Stable | v3.4.1 | [ImgTxdStudio.apk](https://github.com/pkok1099/imgtxd-studio/releases/download/v3.4.1/ImgTxd_Studio.apk) (~4.2 MB) | [v3.4.1](https://github.com/pkok1099/imgtxd-studio/releases/tag/v3.4.1) |
+| Stable | v3.4.1 | [ImgTxd_Studio.apk](https://github.com/pkok1099/imgtxd-studio/releases/download/v3.4.1/ImgTxd_Studio.apk) (~4.2 MB) | [v3.4.1](https://github.com/pkok1099/imgtxd-studio/releases/tag/v3.4.1) |
 
 ---
 
@@ -143,7 +143,7 @@ cd imgtxd-studio
 
 ## ⚖️ Legal Disclaimer
 
-ImgTxd Studio is an independent, free, and open-source file modification tool. All trademarks, game titles, and brand names (including Bully, and Rockstar Games) are the property of their respective owners. ImgTxd Studio is not affiliated with, endorsed by, or sponsored by Rockstar Games or Take-Two Interactive.
+ImgTxd Studio is an independent, free, and open-source file modification tool. All trademarks, game titles, and brand names (including Bully and Rockstar Games) are the property of their respective owners. ImgTxd Studio is not affiliated with, endorsed by, or sponsored by Rockstar Games or Take-Two Interactive.
 
 ---
 

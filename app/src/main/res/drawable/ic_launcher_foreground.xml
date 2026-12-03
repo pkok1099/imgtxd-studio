@@ -5,42 +5,49 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- Isometric Studio Block / Archive Unit (PrimaryPink & SoftBlush) -->
+    <!-- Archive Block: flat isometric block, Prussian faces, vermillion
+         grooves, paper core. No gradients, no lighting. -->
     <!-- Top Face -->
     <path
-        android:fillColor="#E8457C"
+        android:fillColor="#234866"
+        android:strokeColor="#E05A3C"
+        android:strokeWidth="1.5"
         android:pathData="M54,28 L78,41 L54,54 L30,41 Z" />
 
     <!-- Left Face -->
     <path
-        android:fillColor="#BA2E5C"
+        android:fillColor="#234866"
+        android:strokeColor="#E05A3C"
+        android:strokeWidth="1.5"
         android:pathData="M30,41 L54,54 L54,80 L30,67 Z" />
 
     <!-- Right Face -->
     <path
-        android:fillColor="#962047"
+        android:fillColor="#234866"
+        android:strokeColor="#E05A3C"
+        android:strokeWidth="1.5"
         android:pathData="M54,54 L78,41 L78,67 L54,80 Z" />
 
     <!-- Groove Cutouts for Texture / Archive Layering -->
     <path
-        android:strokeColor="#F4B8C6"
+        android:strokeColor="#E05A3C"
         android:strokeWidth="1.5"
         android:pathData="M30,54 L54,67 L78,54" />
 
     <path
-        android:strokeColor="#F4B8C6"
+        android:strokeColor="#E05A3C"
         android:strokeWidth="1.5"
         android:pathData="M30,67 L54,80 L78,67" />
 
     <!-- Top Surface Inner Accent -->
     <path
-        android:strokeColor="#F4B8C6"
+        android:strokeColor="#E05A3C"
         android:strokeWidth="1.2"
         android:pathData="M54,32 L73,42 L54,51 L35,42 Z" />
 
     <!-- Center Studio Core Glyph -->
     <path
-        android:fillColor="#FFFFFF"
+        android:fillColor="#EDE6D6"
         android:pathData="M54,35 L58,41 L54,47 L50,41 Z" />
 
 </vector>
